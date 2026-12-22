@@ -1,0 +1,37 @@
+"""Published season dates, because the reports do not say which part of a season they cover."""
+
+from datetime import date
+
+# season: (regular season start, regular season end, play-in start, playoffs start, Finals end)
+SEASONS = {
+    "2021-22": (date(2021, 10, 19), date(2022, 4, 10), date(2022, 4, 12), date(2022, 4, 16),
+                date(2022, 6, 16)),
+    "2022-23": (date(2022, 10, 18), date(2023, 4, 9), date(2023, 4, 11), date(2023, 4, 15),
+                date(2023, 6, 12)),
+    "2023-24": (date(2023, 10, 24), date(2024, 4, 14), date(2024, 4, 16), date(2024, 4, 20),
+                date(2024, 6, 17)),
+    "2024-25": (date(2024, 10, 22), date(2025, 4, 13), date(2025, 4, 15), date(2025, 4, 19),
+                date(2025, 6, 22)),
+    "2025-26": (date(2025, 10, 21), date(2026, 4, 12), date(2026, 4, 14), date(2026, 4, 18),
+                date(2026, 6, 13)),
+    # The 2027 Finals dates are not published yet, so only the regular season can be loaded.
+    "2026-27": (date(2026, 10, 20), date(2027, 4, 11), date(2027, 4, 13), date(2027, 4, 17), None),
+}
+PHASES = ("regular", "playoffs")
+
+
+def phase_dates(season, phase):
+    """Return (first day, last day). Play-in games belong to neither phase until that is decided."""
+    regular_start, regular_end, _, playoffs_start, finals_end = SEASONS[season]
+    if phase == "regular":
+        return regular_start, regular_end
+    if finals_end is None:
+        raise ValueError(f"the {season} Finals dates are not known yet, add them to seasons.py")
+    return playoffs_start, finals_end
+
+
+def season_of(day):
+    for season, (start, *_, finals_end) in SEASONS.items():
+        if start <= day <= (finals_end or date(start.year + 1, 6, 30)):
+            return season
+    raise ValueError(f"{day} is outside every known season")
