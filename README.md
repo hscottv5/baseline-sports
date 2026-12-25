@@ -5,7 +5,7 @@ report PDFs and stored in Postgres. An API and a web app showing league trends c
 
 ![Workflow: NBA injury reports and the game schedule load into Postgres, which will feed an API and a web app](docs/workflow.png)
 
-## Run it
+## Set it up
 
 You need Python 3.11+ and Postgres. `docker compose up -d --wait` starts one on port 55432. To use
 your own instead, create an empty database and put its address in `.env`.
@@ -15,20 +15,43 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
 docker compose up -d --wait
-
-baseline load --season 2025-26 --from 2026-03-16 --to 2026-03-20   # a quick first try
-baseline load                                                      # every regular season
-baseline games                                                     # NBA Cup, postponed games
-baseline ids                                                       # player and injury IDs
-baseline players                                                   # birth date, size, draft pick
-baseline check                                                     # look for problems
-baseline load --season 2025-26 --phase playoffs
 ```
 
-Run `baseline load` again at any time. It picks up new days and any day that failed, and skips the
-rest. `--reload` rebuilds days from the PDFs saved in `data/pdfs`. `baseline games` replaces the
-schedule each time, so run it after a load to pick up new results and postponements. Then run
-`baseline ids`, which works out every ID again, `baseline players` and `baseline check`.
+## Run it
+
+Run the commands in this order, the first time and for every update. Each one builds on the ones
+before it.
+
+![Run order: baseline load, then games, ids, players and check, with the tables each one writes](docs/run-order.png)
+
+```bash
+baseline load
+baseline games
+baseline ids
+baseline players
+baseline check
+```
+
+1. **`baseline load`** downloads the last official injury report of each regular season day, reads
+   its table and saves the rows. It skips days it already has and tries failed days again, so only
+   the first run is long. For a quick first try, add
+   `--season 2025-26 --from 2026-03-16 --to 2026-03-20`.
+2. **`baseline games`** replaces the schedule, which picks up new results, NBA Cup games and
+   postponements.
+3. **`baseline ids`** matches each name to the NBA's player ID and links the rows that belong to one
+   injury. It counts team games between listings, so it stops if the schedule is not loaded.
+   New rows have `NA` for their IDs until it runs.
+4. **`baseline players`** fills in each player's birth date, size, position, college, draft pick,
+   experience and `in_nba`. New players have no details until it runs.
+5. **`baseline check`** changes no data. It prints `ok` or `FAIL` for each check, with the first few
+   problems it found.
+
+All of them are safe to run again. Two more options for `baseline load`:
+
+- `--reload` rebuilds days from the PDFs saved in `data/pdfs`.
+- `--season 2025-26 --phase playoffs` loads a season's playoffs.
+
+After either one, run the other four commands again.
 
 ## The data
 
@@ -46,12 +69,28 @@ day. Anything missing is the text `NA`.
 | team | DET |
 | player | Isaiah Stewart |
 | status | Out |
-| reason | Injury/Illness |
-| body_area | Left Calf |
-| severity | Strain |
+| reason | Injury, Illness, Rest, G League and so on |
+| injury | Left Calf, what is hurt |
+| type | Strain, the kind of injury or the treatment |
 | player_id | 1630191, the NBA's own ID |
 | injury_id | 1630191-20260315, or NA if the reason is not an injury |
 | occurrence_id | 2026-03-15, the first date the injury was on a report that season |
+
+The reports are meant to print the body part, a semicolon, then the kind of injury. Many print it all
+as the body part, such as `Right ACL Repair / Surgery`. `terms.py` moves words like surgery, repair,
+sprain and soreness to `type`, so that row has `Right ACL` and `Repair / Surgery`. Illnesses,
+concussions and sciatica stay in `injury`, because no other body part is given.
+
+### How injury and illness are told apart
+
+The reports print `Injury/Illness` for both. `classify.py` looks for keywords in `injury` and `type`
+and changes the reason to `Injury` or `Illness`.
+
+- A row that names both, such as `Left Ankle` and `Sprain/Illness`, is an `Injury`.
+- Blood clots and dental work are `Illness`. A collapsed lung is an `Injury`.
+- A row with no keyword, such as `Family Reasons`, keeps `Injury/Illness`. `baseline check` lists any
+  new wording, so a keyword can be added.
+- Other reasons, such as `Concussion Protocol` and `Health and Safety Protocols`, stay as printed.
 
 ### How rows become one injury
 
@@ -83,12 +122,19 @@ The `player` table has one row per player ID.
 | weight | 234 (pounds) |
 | position | F |
 | college | Texas, or NA if there was none or it is not known |
-| drafted_team | SEA, the team that made the pick, before any trade. Undrafted if nobody did |
-| pick_number | 2, counted from the first pick of the draft |
+| drafted_team | SEA, the team that made the pick, before any trade. NA if undrafted |
+| draft_year | 2007, or NA if undrafted |
+| draft_round | 1, or NA if undrafted |
+| pick_number | 2, counted from the first pick of the draft, or NA if undrafted |
+| undrafted | true if nobody drafted the player |
+| in_nba | true if the player was on a team or game roster in the latest season loaded |
 | experience | 19, the NBA seasons before the latest one the player was on a roster |
 
 Height, weight and position are from that latest roster too. Some players, mostly on short
 contracts, are on none of the rosters, so those columns are `NA` for them.
+
+`in_nba` being false does not mean a player retired. Free agents and players in other leagues are
+false too.
 
 The `game` table has one row per scheduled game. Join it on `game_date` and `matchup`.
 
@@ -122,7 +168,7 @@ ORDER BY games_missed DESC;
 
 - **The All-Star game is left out.** Play-in games are in `game`, but their injury
   reports are not loaded yet.
-- **Body areas are as printed**, so `Low Back`, `Lower Back` and `Back` are separate values. Use
+- **Injuries are as printed**, so `Low Back`, `Lower Back` and `Back` are separate values. Use
   `body_part` in `injury` to count them together.
 - **Count players by `player_id`.** Some names are spelled two ways, such as AJ Green and A.J. Green.
 
@@ -132,6 +178,8 @@ ORDER BY games_missed DESC;
 |---|---|---|
 | Fetch | `fetch.py` | Gets the day's last report. Server trouble stops the day, so an earlier report is never used by mistake |
 | Parse | `parse.py` | Cuts rows on the table's ruled lines, which keeps wrapped reasons with the right player |
+| Sort | `terms.py` | Moves surgery, sprains and the like from `injury` to `type` |
+| Classify | `classify.py` | Turns `Injury/Illness` into `Injury` or `Illness` by keyword |
 | Transform | `transform.py` | Splits the reason, fills `NA`, keeps only that day's games |
 | Schedule | `schedule.py` | Labels NBA Cup, play-in and postponed games |
 | Players | `players.py` | Matches each name to the NBA's player ID |

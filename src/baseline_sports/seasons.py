@@ -1,4 +1,7 @@
-"""Published season dates, because the reports do not say which part of a season they cover."""
+"""Published season dates, because the reports do not say which part of a season they cover.
+
+Used by `baseline load` to choose days, and by transform.py and injuries.py to name a day's season.
+"""
 
 from datetime import date
 
@@ -17,21 +20,28 @@ SEASONS = {
     # The 2027 Finals dates are not published yet, so only the regular season can be loaded.
     "2026-27": (date(2026, 10, 20), date(2027, 4, 11), date(2027, 4, 13), date(2027, 4, 17), None),
 }
+# The two parts of a season that `baseline load --phase` can load.
 PHASES = ("regular", "playoffs")
 
 
+# Look up the first and last day of the regular season or the playoffs.
 def phase_dates(season, phase):
     """Return (first day, last day). Play-in games belong to neither phase until that is decided."""
+    # Unpack the season's dates. The play-in start is not used yet.
     regular_start, regular_end, _, playoffs_start, finals_end = SEASONS[season]
     if phase == "regular":
         return regular_start, regular_end
+    # The playoffs, if their dates are known.
     if finals_end is None:
         raise ValueError(f"the {season} Finals dates are not known yet, add them to seasons.py")
     return playoffs_start, finals_end
 
 
+# Find the season a day belongs to.
 def season_of(day):
+    """date(2026, 3, 17) -> '2025-26'"""
     for season, (start, *_, finals_end) in SEASONS.items():
+        # A season without Finals dates is taken to end on June 30.
         if start <= day <= (finals_end or date(start.year + 1, 6, 30)):
             return season
     raise ValueError(f"{day} is outside every known season")
