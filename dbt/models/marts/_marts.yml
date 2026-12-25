@@ -34,6 +34,40 @@ models:
       - name: games_lost_to_illness
         data_tests: [not_null]
 
+  - name: team_season_injuries
+    description: One row is one team in one regular season.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [season, team]
+    columns:
+      - name: season
+        data_tests: [not_null]
+      - name: team
+        data_tests: [not_null]
+      - name: team_games
+        description: Games played whose report was loaded and that the team filed for.
+        data_tests: [not_null]
+      - name: games_lost_to_injury
+        description: Player games lost. Status Out, with reason Injury or Concussion Protocol.
+      - name: games_lost_to_illness
+        description: Player games lost. Status Out, with reason Illness.
+
+  - name: body_part_season_injuries
+    description: One row is one body part in one regular season, for the whole league.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [season, body_part]
+    columns:
+      - name: season
+        data_tests: [not_null]
+      - name: body_part
+        description: Left, right and both sides are counted together.
+        data_tests: [not_null]
+      - name: injuries
+        description: Injuries that cost at least one game that season.
+
 unit_tests:
   - name: only_an_injured_player_who_is_out_loses_the_game
     model: fct_player_games
@@ -82,3 +116,58 @@ unit_tests:
       rows:
         - {injury_id: 1-20251101, player_name: Alex Sample, games_lost_to_injury: 2, games_lost_to_illness: 0}
         - {injury_id: 2-20251101, player_name: Bo Sample, games_lost_to_injury: 0, games_lost_to_illness: 1}
+
+  - name: the_nba_cup_championship_is_not_in_the_season_table
+    description: Other Cup games count. A team that lost nobody has zeros.
+    model: team_season_injuries
+    given:
+      - input: ref('int_team_games')
+        rows:
+          - {season: 2025-26, team: NYK, game_type: Regular Season, is_regular_season: true}
+          - {season: 2025-26, team: NYK, game_type: NBA Cup, is_regular_season: true}
+          - {season: 2025-26, team: NYK, game_type: NBA Cup, is_regular_season: false}
+          - {season: 2025-26, team: SAS, game_type: NBA Cup, is_regular_season: true}
+          - {season: 2025-26, team: SAS, game_type: NBA Cup, is_regular_season: false}
+      - input: ref('fct_player_games')
+        rows:
+          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
+             is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
+             is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
+             is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: false,
+             is_lost_to_illness: true}
+          - {season: 2025-26, team: NYK, is_regular_season: false, is_lost_to_injury: true,
+             is_lost_to_illness: false}
+    expect:
+      rows:
+        - {season: 2025-26, team: NYK, team_games: 2, games_lost_to_injury: 3,
+           games_lost_to_illness: 1, injury_games_lost_per_team_game: "1.50",
+           illness_games_lost_per_team_game: "0.50"}
+        - {season: 2025-26, team: SAS, team_games: 1, games_lost_to_injury: 0,
+           games_lost_to_illness: 0, injury_games_lost_per_team_game: "0.00",
+           illness_games_lost_per_team_game: "0.00"}
+
+  - name: left_and_right_are_one_body_part
+    model: body_part_season_injuries
+    given:
+      - input: ref('fct_player_games')
+        rows:
+          - {season: 2025-26, injury_id: a, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: a, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: b, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: b, is_regular_season: true, is_lost_to_injury: false}
+          - {season: 2025-26, injury_id: b, is_regular_season: false, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: c, is_regular_season: true, is_lost_to_injury: true}
+      - input: ref('fct_injuries')
+        rows:
+          - {injury_id: a, body_part: Left Lower Leg}
+          - {injury_id: b, body_part: Right Lower Leg}
+          - {injury_id: c, body_part: Illness}
+    expect:
+      rows:
+        - {season: 2025-26, body_part: Lower Leg, injuries: 2, games_lost_to_injury: 3,
+           games_lost_per_injury: "1.5"}
+        - {season: 2025-26, body_part: Other, injuries: 1, games_lost_to_injury: 1,
+           games_lost_per_injury: "1.0"}
