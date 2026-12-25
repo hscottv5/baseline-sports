@@ -1,5 +1,7 @@
 # Baseline Sports
 
+[![CI](https://github.com/hscottv5/baseline-sports/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hscottv5/baseline-sports/actions/workflows/ci.yml)
+
 NBA injury history since 2021-22, with every injury taken from the league's official injury
 report PDFs and stored in Postgres. An API and a web app showing league trends come next.
 
@@ -199,7 +201,14 @@ ruff check . && pytest
 ```
 
 The tests draw their own PDFs with made-up players. The database tests drop tables, so they refuse
-any database whose name does not end in `_test`.
+any database whose name does not end in `_test`. Add `--cov` to see how much of the code they reach.
+
+`test_sample_load.py` runs all five commands on two days of made-up reports, then expects `baseline
+check` to pass. A second run has wording nobody has seen before, and expects it to fail.
+
+GitHub Actions runs ruff and every test on each pull request and each push to `main`, with a real
+Postgres, on Python 3.11 and 3.14. It fails if the tests reach less than 90% of the code. Nothing is
+downloaded from the NBA.
 
 This project is not affiliated with the NBA. Injury data: NBA.com injury
 reports. Schedule, roster and draft data: SportsDataverse (sportsdataverse.org), CC BY 4.0, reshaped here.
