@@ -95,16 +95,21 @@ day. Anything missing is the text `NA`.
 | player | Isaiah Stewart |
 | status | Out |
 | reason | Injury, Illness, Rest, G League and so on |
-| injury | Left Calf, what is hurt |
+| injury | Calf, what is hurt |
 | type | Strain, the kind of injury or the treatment |
+| side | Left, Right, Bilateral, or NA if the report does not give one |
+| injury_details | Left Calf Strain, the side, injury and type together, without any that are NA |
 | player_id | 1630191, the NBA's own ID |
 | injury_id | 1630191-20260315, or NA if the reason is not an injury |
 | occurrence_id | 2026-03-15, the first date the injury was on a report that season |
 
 The reports are meant to print the body part, a semicolon, then the kind of injury. Many print it all
 as the body part, such as `Right ACL Repair / Surgery`. `terms.py` moves words like surgery, repair,
-sprain and soreness to `type`, so that row has `Right ACL` and `Repair / Surgery`. Illnesses,
-concussions and sciatica stay in `injury`, because no other body part is given.
+sprain and soreness to `type`, and the side to `side`, so that row has `ACL`, `Repair / Surgery` and
+`Right`. Illnesses, concussions and sciatica stay in `injury`, because no other body part is given.
+
+If a report names two sides, `side` is the first one and the other stays in the text:
+`Right Hamstring , Left Ankle` has the side `Right` and the injury `Hamstring , Left Ankle`.
 
 ### How injury and illness are told apart
 
@@ -203,7 +208,7 @@ ORDER BY games_missed DESC;
 |---|---|---|
 | Fetch | `fetch.py` | Gets the day's last report. Server trouble stops the day, so an earlier report is never used by mistake |
 | Parse | `parse.py` | Cuts rows on the table's ruled lines, which keeps wrapped reasons with the right player |
-| Sort | `terms.py` | Moves surgery, sprains and the like from `injury` to `type` |
+| Sort | `terms.py` | Moves surgery, sprains and the like from `injury` to `type`, and the side to `side` |
 | Classify | `classify.py` | Turns `Injury/Illness` into `Injury` or `Illness` by keyword |
 | Transform | `transform.py` | Splits the reason, fills `NA`, keeps only that day's games |
 | Schedule | `schedule.py` | Labels NBA Cup, play-in and postponed games |

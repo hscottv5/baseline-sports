@@ -8,13 +8,13 @@ was not off the list for more than MAX_GAP of the team's games in between.
 Used by `baseline ids`. db.assign_ids calls assign once for each player.
 """
 
-import re
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date
 
 from .body_parts import BODY_PARTS
 from .seasons import season_of
+from .terms import find_side
 from .transform import NA
 
 # Team games a player can go unlisted before the same body part counts as a new injury. About ten
@@ -26,8 +26,6 @@ INJURY_REASONS = {"Injury", "Illness", "Injury/Illness", "Concussion Protocol"}
 UNSPECIFIED = "Unspecified"
 NO_SIDE = {"Illness", "Head", "Neck", "Back", "Torso", UNSPECIFIED}
 
-# Finds the side in the text.
-SIDE = re.compile(r"\b(left|right|bilateral)\b", re.IGNORECASE)
 
 
 # One injury from start to finish: a row of the injury table.
@@ -58,8 +56,8 @@ class Injury:
 
 
 # Work out the side and body part from the text of one listing.
-def side_and_part(reason, injury, type_):
-    """('Injury', 'Left ACL', 'Surgery') -> ('Left', 'Knee'). None if not an injury."""
+def side_and_part(reason, injury, type_, side):
+    """('Injury', 'ACL', 'Surgery', 'Left') -> ('Left', 'Knee'). None if not an injury."""
     # Not an injury. A concussion protocol listing has no text, but the part is known.
     if reason not in INJURY_REASONS:
         return None
@@ -72,8 +70,9 @@ def side_and_part(reason, injury, type_):
                  if (match := words.search(text))]
         if found:
             part = min(found)[2]
-            side = SIDE.search(text)
-            return ("" if part in NO_SIDE or not side else side[1].title()), part
+            # A row without a side may still have one next to the part: 'General; Right Knee'.
+            side = find_side(text) if side == NA else side
+            return ("" if part in NO_SIDE else side), part
     # An injury, but no body part was recognized.
     return "", UNSPECIFIED
 
@@ -82,7 +81,7 @@ def side_and_part(reason, injury, type_):
 def assign(player_id, rows, team_days):
     """Group one player's listings into injuries.
 
-    rows: (game_date, team, reason, injury, type), in any order.
+    rows: (game_date, team, reason, injury, type, side), in any order.
     team_days: team -> sorted dates it played with a report filed.
     Return the injuries, and one (injury_id, occurrence_id) for each row, in the order given.
     """

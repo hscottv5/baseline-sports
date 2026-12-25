@@ -21,12 +21,12 @@ def test_a_good_sample_passes_every_check(conn, load_sample, capsys):
     load_sample(sample.STRAIN)
     assert sample.run("check") == 0
     assert "FAIL" not in capsys.readouterr().out
-    assert conn.execute("""SELECT player, reason, injury, type, injury_id FROM injury_report
+    assert conn.execute("""SELECT player, reason, injury, type, side, injury_id FROM injury_report
                            WHERE game_date = '2025-11-03' ORDER BY player""").fetchall() == [
-        ("Alex Sample", "Injury", "Left Calf", "Strain", "1-20251101"),
-        ("Bo Sample", "Illness", "NA", "Flu-Like Symptoms", "2-20251101"),
-        ("Cy Sample", "Rest", "NA", "NA", "NA"),
-        ("Dee Sample", "Injury", "Right Ankle", "Sprain", "4-20251103")]
+        ("Alex Sample", "Injury", "Calf", "Strain", "Left", "1-20251101"),
+        ("Bo Sample", "Illness", "NA", "Flu-Like Symptoms", "NA", "2-20251101"),
+        ("Cy Sample", "Rest", "NA", "NA", "NA", "NA"),
+        ("Dee Sample", "Injury", "Ankle", "Sprain", "Right", "4-20251103")]
 
 
 @pytest.mark.db

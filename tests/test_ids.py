@@ -46,24 +46,27 @@ def test_shared_name_is_settled_by_season():
 
 
 @pytest.mark.parametrize(("text", "expected"), [
-    (("Injury", "Left ACL", "Surgery"), ("Left", "Knee")),
-    (("Injury", "Right Great Toe", "Sprain"), ("Right", "Toe")),
-    (("Injury", "Lower Back", "Spasms"), ("", "Back")),
-    (("Injury", "Left Knee, Right Ankle", "Sprain"), ("Left", "Knee")),
-    (("Injury", "Right Achilles Tendon", "Repair"), ("Right", "Achilles")),
-    (("Illness", "NA", "Non-Covid Illness"), ("", "Illness")),
-    (("Injury", "NA", "Surgical Recovery"), ("", "Unspecified")),
-    (("Injury/Illness", "NA", "Family Reasons"), ("", "Unspecified")),
-    (("Concussion Protocol", "NA", "NA"), ("", "Head")),
-    (("Rest", "Left Knee Injury Management", "NA"), None),
-    (("G League", "Two-Way", "NA"), None),
+    (("Injury", "ACL", "Surgery", "Left"), ("Left", "Knee")),
+    (("Injury", "Great Toe", "Sprain", "Right"), ("Right", "Toe")),
+    (("Injury", "Lower Back", "Spasms", "NA"), ("", "Back")),
+    (("Injury", "Knee, Right Ankle", "Sprain", "Left"), ("Left", "Knee")),
+    (("Injury", "Achilles Tendon", "Repair", "Right"), ("Right", "Achilles")),
+    (("Illness", "NA", "Non-Covid Illness", "NA"), ("", "Illness")),
+    (("Injury", "NA", "Surgical Recovery", "NA"), ("", "Unspecified")),
+    # A side that has no use, and one that is only next to the part.
+    (("Injury", "Rib", "Contusion", "Left"), ("", "Torso")),
+    (("Injury", "General", "Right Knee Soreness", "NA"), ("Right", "Knee")),
+    (("Injury/Illness", "NA", "Family Reasons", "NA"), ("", "Unspecified")),
+    (("Concussion Protocol", "NA", "NA", "NA"), ("", "Head")),
+    (("Rest", "Knee", "Injury Management", "Left"), None),
+    (("G League", "Two-Way", "NA", "NA"), None),
 ])
 def test_side_and_part(text, expected):
     assert side_and_part(*text) == expected
 
 
-def row(game, area="Left Knee", reason="Injury"):
-    return (DAYS[game], "BOS", reason, area, "Sprain")
+def row(game, area="Knee", reason="Injury", side="Left"):
+    return (DAYS[game], "BOS", reason, area, "Sprain", side)
 
 
 def ids(*rows):
@@ -72,7 +75,7 @@ def ids(*rows):
 
 
 def test_one_injury_keeps_its_id_when_the_wording_changes():
-    injuries, found = ids(row(0), row(1, "Left ACL"), row(2, "Knee"))
+    injuries, found = ids(row(0), row(1, "ACL"), row(2, side="NA"))
     assert found == ["7-20251101"] * 3
     assert injuries == [("7-20251101", "7", "Left Knee", DAYS[0], DAYS[2], 3)]
 
@@ -84,18 +87,18 @@ def test_the_gap_limit():
 
 
 def test_an_illness_in_the_middle_does_not_split_an_injury():
-    found = ids(row(0), row(1, "Illness"), row(2))[1]
+    found = ids(row(0), row(1, "Illness", side="NA"), row(2))[1]
     assert found[0] == found[2] != found[1]
 
 
 def test_other_side_and_other_reasons():
-    found = ids(row(0), row(1, "Right Knee"), row(2, "NA", "Rest"))[1]
+    found = ids(row(0), row(1, side="Right"), row(2, "NA", "Rest", "NA"))[1]
     assert found == ["7-20251101", "7-20251103", "NA"]
 
 
 def test_occurrence_id_starts_again_each_season_but_the_injury_does_not():
     days = [date(2025, 4, 10), date(2025, 4, 13), date(2025, 10, 21), date(2025, 10, 23)]
-    rows = [(day, "BOS", "Injury", "Left Knee", "Surgery") for day in days]
+    rows = [(day, "BOS", "Injury", "Knee", "Surgery", "Left") for day in days]
     _, found = assign("7", rows, {"BOS": days})
     assert {pair[0] for pair in found} == {"7-20250410"}
     assert [pair[1] for pair in found] == ["2025-04-10"] * 2 + ["2025-10-21"] * 2
@@ -107,7 +110,7 @@ def loaded(conn):
         Game("2025-26", day, "BOS@NYK", "Regular Season", "NA", "Final", True) for day in DAYS[:3]])
     for day, player in zip(DAYS[:3], ["A.J. Green", "AJ Green", "Alex Sample"], strict=True):
         rows = [Row("2025-26", day, "07:00 (ET)", "BOS@NYK", "BOS", player, "Out",
-                    "Injury", "Left Knee", "Sprain")]
+                    "Injury", "Knee", "Sprain", "Left")]
         load_day(conn, day, "url", "hash", rows, [])
     return conn
 
@@ -152,6 +155,7 @@ def test_an_unknown_player_is_named_and_fails_the_check(loaded, monkeypatch):
     ("DELETE FROM game WHERE game_date = '2025-11-01'", "on the schedule"),
     ("UPDATE injury_report SET type = ' Sprain'", "spaces"),
     ("UPDATE injury_report SET injury = 'Left Knee Surgery'", "injury column"),
+    ("UPDATE injury_report SET injury = 'Left Knee'", "no side"),
     ("UPDATE injury_report SET team = 'LAL'", "two playing"),
     ("UPDATE injury_report SET occurrence_id = '2025-11-03'", "first date that season"),
     ("UPDATE injury_report SET injury_id = 'NA'", "has an injury ID"),

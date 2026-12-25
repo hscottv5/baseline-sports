@@ -27,6 +27,8 @@ select
     reason,
     injury,
     injury_type,
+    side,
+    injury_details,
     is_counted_game,
     -- Every other reason, such as Rest, is neither. A missing status or reason counts as false.
     coalesce(is_counted_game and status = 'Out'
