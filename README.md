@@ -55,6 +55,20 @@ All of them are safe to run again. Two more options for `baseline load`:
 
 After either one, run the other four commands again.
 
+### Build the analysis tables with dbt
+
+Once `baseline check` passes, [dbt](https://docs.getdbt.com) turns the loaded tables into views in a
+schema named `analytics`, where `NA` is a real `NULL` and dates and numbers have their own types. It
+then tests them. The loaded tables are not changed.
+
+```bash
+pip install -e ".[dbt]"    # once
+cd dbt && dbt build
+```
+
+dbt connects to the database from `docker-compose.yml`. To use another one, set `PGHOST`, `PGPORT`,
+`PGUSER`, `PGPASSWORD` and `PGDATABASE`, because dbt does not read `.env`.
+
 ## The data
 
 ![Database schema: injury_report links to player, injury, game and source_report](docs/schema.png)
@@ -209,6 +223,9 @@ check` to pass. A second run has wording nobody has seen before, and expects it 
 GitHub Actions runs ruff and every test on each pull request and each push to `main`, with a real
 Postgres, on Python 3.11 and 3.14. It fails if the tests reach less than 90% of the code. Nothing is
 downloaded from the NBA.
+
+A separate job loads the same made-up reports into an empty database, then runs `baseline check` and
+`dbt build`. dbt gets its own database because the tests above drop the tables its views read.
 
 This project is not affiliated with the NBA. Injury data: NBA.com injury
 reports. Schedule, roster and draft data: SportsDataverse (sportsdataverse.org), CC BY 4.0, reshaped here.

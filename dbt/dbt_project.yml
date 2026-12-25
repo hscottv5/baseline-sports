@@ -1,0 +1,18 @@
+name: baseline_sports
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.12.0", "<2.0.0"]  # version 2 does not list Postgres as supported
+profile: baseline_sports
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  baseline_sports:
+    staging:
+      +materialized: view

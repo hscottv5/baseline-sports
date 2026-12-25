@@ -7,3 +7,5 @@ __pycache__/
 .pytest_cache/
 .coverage
 .ruff_cache/
+dbt/target/
+dbt/logs/

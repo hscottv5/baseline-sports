@@ -1,0 +1,103 @@
+# What each staging model holds, and what must be true of it. A test that finds rows fails.
+models:
+  - name: stg_injury_reports
+    description: One row is one player for one game. NA is NULL.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [game_date, matchup, team, player_name]
+    columns:
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Out, Doubtful, Questionable, Probable, Available]
+      - name: player_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_players')
+                field: player_id
+      - name: injury_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_injuries')
+                field: injury_id
+      - name: game_date
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_source_reports')
+                field: report_date
+
+  - name: stg_games
+    description: One row is one scheduled game, postponed ones included.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [game_date, matchup]
+    columns:
+      - name: game_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Regular Season, NBA Cup, Play-In, Playoffs]
+      - name: is_regular_season
+        data_tests: [not_null]
+
+  - name: stg_injuries
+    description: One row is one injury from start to finish.
+    columns:
+      - name: injury_id
+        data_tests: [unique, not_null]
+      - name: player_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_players')
+                field: player_id
+      - name: body_part
+        data_tests: [not_null]
+
+  - name: stg_players
+    description: One row is one player, with real dates and numbers. NA is NULL.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+      - name: player_name
+        data_tests: [not_null]
+      - name: height_inches
+        description: 82 for a player listed as 6-10.
+
+  - name: stg_source_reports
+    description: One row is one day whose report was loaded.
+    columns:
+      - name: report_date
+        data_tests: [unique, not_null]
+
+  - name: stg_teams_not_submitted
+    description: One row is one team that had not filed its report for one game.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [game_date, matchup, team]
+
+unit_tests:
+  - name: na_becomes_null_and_text_becomes_dates_and_numbers
+    model: stg_players
+    given:
+      - input: source('baseline', 'player')
+        rows:
+          - {player_id: "1", date_of_birth: "1999-06-08", height: "6-10", weight: "234",
+             college: "Sample State", pick_number: "2"}
+          - {player_id: "2", date_of_birth: "NA", height: "NA", weight: "NA",
+             college: "NA", pick_number: "NA"}
+    expect:
+      rows:
+        - {player_id: "1", date_of_birth: "1999-06-08", height_inches: 82, weight_pounds: 234,
+           college: "Sample State", pick_number: 2}
+        - {player_id: "2", date_of_birth: null, height_inches: null, weight_pounds: null,
+           college: null, pick_number: null}
