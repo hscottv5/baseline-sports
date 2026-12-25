@@ -57,9 +57,18 @@ After either one, run the other four commands again.
 
 ### Build the analysis tables with dbt
 
-Once `baseline check` passes, [dbt](https://docs.getdbt.com) turns the loaded tables into views in a
-schema named `analytics`, where `NA` is a real `NULL` and dates and numbers have their own types. It
-then tests them. The loaded tables are not changed.
+Once `baseline check` passes, [dbt](https://docs.getdbt.com) builds and tests a second set of tables
+in a schema named `analytics`. The loaded tables are not changed.
+
+| Table | One row is |
+|---|---|
+| `stg_...` | The same as the loaded table, with a real `NULL` for `NA`, and real dates and numbers |
+| `int_team_games` | One team in one game that counts: not postponed, and the team filed its report |
+| `fct_player_games` | One player on one game's report, marked if the game was lost to injury or illness |
+| `fct_injuries` | One injury, with the player, the dates and the games lost |
+
+A game is lost to injury if the player is `Out` and the reason is `Injury` or `Concussion Protocol`.
+Illness is counted separately. Rest, trades and G League are neither.
 
 ```bash
 pip install -e ".[dbt]"    # once

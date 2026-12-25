@@ -25,13 +25,20 @@ from baseline_sports.fetch import report_names
 
 STRAIN = "Injury/Illness - Left Calf; Strain"
 SCHEDULE = [
-    {"game_date": day, "away_abbreviation": "DET", "home_abbreviation": "WSH", "season_type": "2",
-     "notes_headline": "", "status_type_description": "Final"}
-    for day in ("2025-11-01", "2025-11-03")]
+    {"game_date": day, "away_abbreviation": away, "home_abbreviation": home, "season_type": "2",
+     "notes_headline": headline, "status_type_description": status}
+    for day, away, home, headline, status in (
+        ("2025-11-01", "DET", "WSH", "", "Final"),
+        ("2025-11-03", "DET", "WSH", "", "Final"),
+        ("2025-11-03", "BOS", "MIA", "", "Postponed"),
+        # The one NBA Cup game that the league does not count as a regular season game.
+        ("2025-12-16", "NY", "SA", "NBA Cup - Championship", "Final"))]
 ROSTER = [
     {"player_id": number, "player": name, "birth_date": "JUN 08, 1999", "height": "6-3",
      "weight": "200", "position": "G", "school": "Sample State", "exp": "4"}
-    for number, name in (("1", "Alex Sample"), ("2", "Bo Sample"), ("3", "Cy Sample"))]
+    for number, name in (
+        ("1", "Alex Sample"), ("2", "Bo Sample"), ("3", "Cy Sample"), ("4", "Dee Sample"),
+        ("5", "Eli Sample"))]
 DRAFT = [
     {"person_id": "1", "season": "2022", "round_number": "1", "overall_pick": "24",
      "team_abbreviation": "SEA", "organization": "Sample State",
@@ -61,13 +68,29 @@ class FakeSession:
         return self
 
 
-def draw_report(folder, day, reason):
-    shown = f"{day:%m/%d/%Y}"
-    make_report(folder / report_names(day)[0], [[
-        [shown, "07:00 (ET)", "DET@WAS", "Detroit Pistons", "Sample, Alex", "Out", reason],
+def draw_report(folder, day, rows):
+    first = [f"{day:%m/%d/%Y}", *rows[0][1:]]
+    make_report(folder / report_names(day)[0], [[first, *rows[1:]]],
+                title_date=f"{day:%m/%d/%y}")
+
+
+def pistons_at_wizards(reason):
+    return [
+        ["", "07:00 (ET)", "DET@WAS", "Detroit Pistons", "Sample, Alex", "Out", reason],
         ["", "", "", "", "Sample, Bo", "Questionable", "Injury/Illness - NA; Flu-Like Symptoms"],
-        ["", "", "", "Washington Wizards", "Sample, Cy", "Out", "Rest"],
-    ]], title_date=f"{day:%m/%d/%y}")
+        ["", "", "", "Washington Wizards", "Sample, Cy", "Out", "Rest"]]
+
+
+# Dee is out for a game that was then postponed, so no game was lost.
+POSTPONED = [
+    ["", "07:30 (ET)", "BOS@MIA", "Boston Celtics", "Sample, Dee", "Out",
+     "Injury/Illness - Right Ankle; Sprain"],
+    ["", "", "", "Miami Heat", "", "", "NOT YET SUBMITTED"]]
+# Eli is ill for the Cup championship, and the Spurs have not filed a report.
+CUP_FINAL = [
+    ["", "08:30 (ET)", "NYK@SAS", "New York Knicks", "Sample, Eli", "Out",
+     "Injury/Illness - NA; Illness"],
+    ["", "", "", "San Antonio Spurs", "", "", "NOT YET SUBMITTED"]]
 
 
 def run(*command):
@@ -80,12 +103,13 @@ def run(*command):
 
 
 def load_sample(folder, reason=STRAIN):
-    """Load two days into DATABASE_URL, with this reason for one player on the second."""
-    draw_report(folder, date(2025, 11, 1), STRAIN)
-    draw_report(folder, date(2025, 11, 3), reason)
+    """Load three days into DATABASE_URL, with this reason for one player on the second."""
+    draw_report(folder, date(2025, 11, 1), pistons_at_wizards(STRAIN))
+    draw_report(folder, date(2025, 11, 3), pistons_at_wizards(reason) + POSTPONED)
+    draw_report(folder, date(2025, 12, 16), CUP_FINAL)
     with (patch("baseline_sports.cli.requests.Session", FakeSession),
           patch.object(schedule, "MIN_GAMES", 1)):
-        for day in ("2025-11-01", "2025-11-03"):
+        for day in ("2025-11-01", "2025-11-03", "2025-12-16"):
             assert run("load", "--season", "2025-26", "--from", day, "--to", day,
                        "--pdfs", str(folder)) == 0
         for command in (["games", "--season", "2025-26"], ["ids"], ["players"]):

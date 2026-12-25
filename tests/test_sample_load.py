@@ -10,7 +10,7 @@ import sample
 
 @pytest.fixture
 def load_sample(conn, tmp_path, monkeypatch):
-    """Return a function that loads the sample, with this reason for one player on the last day."""
+    """Return a function that loads the sample, with this reason for Alex on the second day."""
     # The test database, never the one in .env.
     monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
     return lambda reason: sample.load_sample(tmp_path, reason)
@@ -25,7 +25,8 @@ def test_a_good_sample_passes_every_check(conn, load_sample, capsys):
                            WHERE game_date = '2025-11-03' ORDER BY player""").fetchall() == [
         ("Alex Sample", "Injury", "Left Calf", "Strain", "1-20251101"),
         ("Bo Sample", "Illness", "NA", "Flu-Like Symptoms", "2-20251101"),
-        ("Cy Sample", "Rest", "NA", "NA", "NA")]
+        ("Cy Sample", "Rest", "NA", "NA", "NA"),
+        ("Dee Sample", "Injury", "Right Ankle", "Sprain", "4-20251103")]
 
 
 @pytest.mark.db

@@ -16,3 +16,7 @@ models:
   baseline_sports:
     staging:
       +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
