@@ -1,0 +1,15 @@
+# Where dbt finds the database. The defaults are the one docker-compose.yml starts. dbt does not
+# read .env, so to use another database, set the usual Postgres variables: PGHOST, PGPORT, PGUSER,
+# PGPASSWORD and PGDATABASE.
+baseline_sports:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: "{{ env_var('PGPORT', '55432') | int }}"
+      user: "{{ env_var('PGUSER', 'baseline') }}"
+      password: "{{ env_var('PGPASSWORD', 'baseline') }}"
+      dbname: "{{ env_var('PGDATABASE', 'baseline') }}"
+      schema: analytics  # everything dbt makes goes here, apart from the loaded tables in public
+      threads: 4

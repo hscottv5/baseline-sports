@@ -1,0 +1,18 @@
+# The tables that the `baseline` commands load. dbt reads them and never changes them.
+# `baseline check` tests them, so they have no tests here.
+sources:
+  - name: baseline
+    schema: public
+    tables:
+      - name: injury_report
+        description: One row for each player on each game's report. Loaded by `baseline load`.
+      - name: source_report
+        description: Which PDF each day came from. Loaded by `baseline load`.
+      - name: team_not_submitted
+        description: Teams that had not filed a report. Loaded by `baseline load`.
+      - name: game
+        description: The schedule. Loaded by `baseline games`.
+      - name: injury
+        description: One row for each injury. Built by `baseline ids`.
+      - name: player
+        description: One row for each player. Filled in by `baseline ids` and `baseline players`.
