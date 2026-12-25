@@ -5,7 +5,7 @@ import pytest
 from make_report import make_report
 
 from baseline_sports.cli import days_to_load, load
-from baseline_sports.db import load_day, loaded_days
+from baseline_sports.db import load_day, loaded_days, migrate
 from baseline_sports.fetch import report_names
 from baseline_sports.seasons import SEASONS, phase_dates
 from baseline_sports.transform import Row
@@ -28,7 +28,7 @@ def test_pdf_to_postgres(conn, tmp_path):
     make_report(tmp_path / report_names(DAY)[0], [REPORT])
     assert load(conn, [DAY], tmp_path, session=None, out=lambda _: None) == []
     assert rows_in(conn) == [("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard", "Out",
-                              "Injury/Illness", "Left Calf", "Strain", "NA", "NA", "NA")]
+                              "Injury", "Left Calf", "Strain", "NA", "NA", "NA")]
     assert rows_in(conn, "team_not_submitted") == [(DAY, "DET@WAS", "WAS")]
 
 
@@ -74,3 +74,15 @@ def test_season_dates_are_in_order():
         assert season[:4] == str(known[0].year)
     with pytest.raises(ValueError, match="2026-27"):
         phase_dates("2026-27", "playoffs")
+
+
+@pytest.mark.db
+def test_a_database_with_the_old_column_names_is_renamed_with_its_rows(conn):
+    load_day(conn, DAY, "url", "sha", [Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard",
+             "Out", "Injury", "Left Calf", "Strain")], [])
+    conn.execute("ALTER TABLE injury_report RENAME COLUMN injury TO body_area")
+    conn.execute("ALTER TABLE injury_report RENAME COLUMN type TO severity")
+    for _ in range(2):  # the second time there is nothing to rename
+        migrate(conn)
+        assert conn.execute("SELECT injury, type FROM injury_report").fetchall() == [
+            ("Left Calf", "Strain")]

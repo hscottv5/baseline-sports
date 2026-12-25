@@ -46,13 +46,14 @@ def test_shared_name_is_settled_by_season():
 
 
 @pytest.mark.parametrize(("text", "expected"), [
-    (("Injury/Illness", "Left ACL", "Surgery"), ("Left", "Knee")),
-    (("Injury/Illness", "Right Great Toe", "Sprain"), ("Right", "Toe")),
-    (("Injury/Illness", "Lower Back", "Spasms"), ("", "Back")),
-    (("Injury/Illness", "Left Knee, Right Ankle", "Sprain"), ("Left", "Knee")),
-    (("Injury/Illness", "Right Achilles Tendon", "Repair"), ("Right", "Achilles")),
-    (("Injury/Illness", "NA", "Non-Covid Illness"), ("", "Illness")),
-    (("Injury/Illness", "NA", "Surgical Recovery"), ("", "Unspecified")),
+    (("Injury", "Left ACL", "Surgery"), ("Left", "Knee")),
+    (("Injury", "Right Great Toe", "Sprain"), ("Right", "Toe")),
+    (("Injury", "Lower Back", "Spasms"), ("", "Back")),
+    (("Injury", "Left Knee, Right Ankle", "Sprain"), ("Left", "Knee")),
+    (("Injury", "Right Achilles Tendon", "Repair"), ("Right", "Achilles")),
+    (("Illness", "NA", "Non-Covid Illness"), ("", "Illness")),
+    (("Injury", "NA", "Surgical Recovery"), ("", "Unspecified")),
+    (("Injury/Illness", "NA", "Family Reasons"), ("", "Unspecified")),
     (("Concussion Protocol", "NA", "NA"), ("", "Head")),
     (("Rest", "Left Knee Injury Management", "NA"), None),
     (("G League", "Two-Way", "NA"), None),
@@ -61,7 +62,7 @@ def test_side_and_part(text, expected):
     assert side_and_part(*text) == expected
 
 
-def row(game, area="Left Knee", reason="Injury/Illness"):
+def row(game, area="Left Knee", reason="Injury"):
     return (DAYS[game], "BOS", reason, area, "Sprain")
 
 
@@ -94,7 +95,7 @@ def test_other_side_and_other_reasons():
 
 def test_occurrence_id_starts_again_each_season_but_the_injury_does_not():
     days = [date(2025, 4, 10), date(2025, 4, 13), date(2025, 10, 21), date(2025, 10, 23)]
-    rows = [(day, "BOS", "Injury/Illness", "Left Knee", "Surgery") for day in days]
+    rows = [(day, "BOS", "Injury", "Left Knee", "Surgery") for day in days]
     _, found = assign("7", rows, {"BOS": days})
     assert {pair[0] for pair in found} == {"7-20250410"}
     assert [pair[1] for pair in found] == ["2025-04-10"] * 2 + ["2025-10-21"] * 2
@@ -106,7 +107,7 @@ def loaded(conn):
         Game("2025-26", day, "BOS@NYK", "Regular Season", "NA", "Final", True) for day in DAYS[:3]])
     for day, player in zip(DAYS[:3], ["A.J. Green", "AJ Green", "Alex Sample"], strict=True):
         rows = [Row("2025-26", day, "07:00 (ET)", "BOS@NYK", "BOS", player, "Out",
-                    "Injury/Illness", "Left Knee", "Sprain")]
+                    "Injury", "Left Knee", "Sprain")]
         load_day(conn, day, "url", "hash", rows, [])
     return conn
 
@@ -118,7 +119,7 @@ def failed(conn):
 
 def fill_details(conn):
     """Stand in for `baseline players`, which has its own tests."""
-    conn.execute("UPDATE player SET drafted_team = 'Undrafted'")
+    conn.execute("UPDATE player SET undrafted = true")
 
 
 @pytest.mark.db
@@ -149,12 +150,13 @@ def test_an_unknown_player_is_named_and_fails_the_check(loaded, monkeypatch):
 @pytest.mark.parametrize(("damage", "check"), [
     ("DELETE FROM injury_report WHERE player = 'Alex Sample'", "as many rows"),
     ("DELETE FROM game WHERE game_date = '2025-11-01'", "on the schedule"),
-    ("UPDATE injury_report SET severity = ' Sprain'", "spaces"),
+    ("UPDATE injury_report SET type = ' Sprain'", "spaces"),
+    ("UPDATE injury_report SET injury = 'Left Knee Surgery'", "injury column"),
     ("UPDATE injury_report SET team = 'LAL'", "two playing"),
     ("UPDATE injury_report SET occurrence_id = '2025-11-03'", "first date that season"),
     ("UPDATE injury_report SET injury_id = 'NA'", "has an injury ID"),
     ("INSERT INTO injury_report SELECT season, game_date, game_time, 'LAL@NYK', 'LAL', player, "
-     "status, reason, body_area, severity, player_id FROM injury_report LIMIT 1", "two teams"),
+     "status, reason, injury, type, player_id FROM injury_report LIMIT 1", "two teams"),
     ("UPDATE injury SET games_listed = 9", "agrees with the rows"),
     ("DELETE FROM source_report WHERE report_date = '2025-11-03'", "has a report"),
 ])
