@@ -1,0 +1,84 @@
+models:
+  - name: fct_player_games
+    description: One row is one player on one game's report.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [game_date, matchup, team, player_name]
+    columns:
+      - name: injury_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fct_injuries')
+                field: injury_id
+      - name: is_counted_game
+        description: False if the game was postponed, so nothing was lost.
+        data_tests: [not_null]
+      - name: is_lost_to_injury
+        description: The player was Out, and the reason was Injury or Concussion Protocol.
+        data_tests: [not_null]
+      - name: is_lost_to_illness
+        description: The player was Out, and the reason was Illness.
+        data_tests: [not_null]
+
+  - name: fct_injuries
+    description: One row is one injury or illness from start to finish, with the games it cost.
+    columns:
+      - name: injury_id
+        data_tests: [unique, not_null]
+      - name: player_name
+        data_tests: [not_null]
+      - name: games_lost_to_injury
+        data_tests: [not_null]
+      - name: games_lost_to_illness
+        data_tests: [not_null]
+
+unit_tests:
+  - name: only_an_injured_player_who_is_out_loses_the_game
+    model: fct_player_games
+    given:
+      - input: ref('int_team_games')
+        rows:
+          - {game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+      - input: ref('stg_injury_reports')
+        rows:
+          - {player_name: hurt, status: Out, reason: Injury, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: concussed, status: Out, reason: Concussion Protocol, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: ill, status: Out, reason: Illness, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: resting, status: Out, reason: Rest, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: hurt but may play, status: Questionable, reason: Injury, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: no status, status: null, reason: Injury, game_date: "2025-11-01", matchup: DET@WAS, team: DET}
+          - {player_name: hurt but postponed, status: Out, reason: Injury, game_date: "2025-11-01", matchup: BOS@MIA, team: BOS}
+    expect:
+      rows:
+        - {player_name: hurt, is_counted_game: true, is_lost_to_injury: true, is_lost_to_illness: false}
+        - {player_name: concussed, is_counted_game: true, is_lost_to_injury: true, is_lost_to_illness: false}
+        - {player_name: ill, is_counted_game: true, is_lost_to_injury: false, is_lost_to_illness: true}
+        - {player_name: resting, is_counted_game: true, is_lost_to_injury: false, is_lost_to_illness: false}
+        - {player_name: hurt but may play, is_counted_game: true, is_lost_to_injury: false, is_lost_to_illness: false}
+        - {player_name: no status, is_counted_game: true, is_lost_to_injury: false, is_lost_to_illness: false}
+        - {player_name: hurt but postponed, is_counted_game: false, is_lost_to_injury: false, is_lost_to_illness: false}
+
+  - name: games_lost_are_added_up_for_each_injury
+    model: fct_injuries
+    given:
+      - input: ref('stg_injuries')
+        rows:
+          - {injury_id: 1-20251101, player_id: "1", games_listed: 3}
+          - {injury_id: 2-20251101, player_id: "2", games_listed: 1}
+      - input: ref('stg_players')
+        rows:
+          - {player_id: "1", player_name: Alex Sample}
+          - {player_id: "2", player_name: Bo Sample}
+      - input: ref('fct_player_games')
+        rows:
+          - {injury_id: 1-20251101, is_lost_to_injury: true, is_lost_to_illness: false}
+          - {injury_id: 1-20251101, is_lost_to_injury: true, is_lost_to_illness: false}
+          - {injury_id: 1-20251101, is_lost_to_injury: false, is_lost_to_illness: false}
+          - {injury_id: 2-20251101, is_lost_to_injury: false, is_lost_to_illness: true}
+          - {injury_id: null, is_lost_to_injury: false, is_lost_to_illness: false}
+    expect:
+      rows:
+        - {injury_id: 1-20251101, player_name: Alex Sample, games_lost_to_injury: 2, games_lost_to_illness: 0}
+        - {injury_id: 2-20251101, player_name: Bo Sample, games_lost_to_injury: 0, games_lost_to_illness: 1}
