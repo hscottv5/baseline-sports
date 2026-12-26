@@ -3,9 +3,10 @@
 [![CI](https://github.com/hscottv5/baseline-sports/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hscottv5/baseline-sports/actions/workflows/ci.yml)
 
 NBA injury history since 2021-22, with every injury taken from the league's official injury
-report PDFs and stored in Postgres. An API and a web app showing league trends come next.
+report PDFs and stored in Postgres. dbt turns it into tested tables that answer one question: how many
+games does each team lose to injury? An API and a web app showing league trends come next.
 
-![Workflow: NBA injury reports and the game schedule load into Postgres, which will feed an API and a web app](docs/workflow.png)
+![Workflow: baseline commands load NBA injury reports, games and players into Postgres, and dbt builds the analytics tables that will feed an API and a web app](docs/workflow.png)
 
 ## Set it up
 
@@ -60,6 +61,13 @@ After either one, run the other four commands again.
 Once `baseline check` passes, [dbt](https://docs.getdbt.com) builds and tests a second set of tables
 in a schema named `analytics`. The loaded tables are not changed.
 
+```bash
+pip install -e ".[dbt]"    # once
+cd dbt && dbt build
+```
+
+![Map of models: six staging views feed int_team_games, fct_player_games and fct_injuries, which feed the two season tables](docs/models.png)
+
 | Table | One row is |
 |---|---|
 | `stg_...` | The same as the loaded table, with a real `NULL` for `NA`, and real dates and numbers |
@@ -76,10 +84,17 @@ The two season tables count the regular season only, which includes every NBA Cu
 championship. Two players out of the same game are two games lost. `body_part_season_injuries` puts
 left and right together, and counts only the injuries that cost at least one game.
 
-```bash
-pip install -e ".[dbt]"    # once
-cd dbt && dbt build
+This lists the teams that lost the most in one season:
+
+```sql
+SELECT team, team_games, games_lost_to_injury, injury_games_lost_per_team_game
+FROM analytics.team_season_injuries
+WHERE season = '2025-26'
+ORDER BY injury_games_lost_per_team_game DESC;
 ```
+
+`dbt docs generate && dbt docs serve` opens a page with every column's description, the SQL and a map
+you can click through.
 
 dbt connects to the database from `docker-compose.yml`. To use another one, set `PGHOST`, `PGPORT`,
 `PGUSER`, `PGPASSWORD` and `PGDATABASE`, because dbt does not read `.env`.
@@ -237,8 +252,15 @@ ruff check . && pytest
 The tests draw their own PDFs with made-up players. The database tests drop tables, so they refuse
 any database whose name does not end in `_test`. Add `--cov` to see how much of the code they reach.
 
-`test_sample_load.py` runs all five commands on two days of made-up reports, then expects `baseline
+`test_sample_load.py` runs all five commands on three days of made-up reports, then expects `baseline
 check` to pass. A second run has wording nobody has seen before, and expects it to fail.
+
+`baseline check` asks whether the load worked. `dbt build` asks whether the tables made from it are
+right, in three ways:
+
+- **Unit tests** feed a model a few made-up rows, to prove rules such as leaving out a postponed game.
+- **Data tests** look for repeated rows, broken links and values that should not exist.
+- **Totals** are counted again straight from the loaded tables, and must match the final ones.
 
 GitHub Actions runs ruff and every test on each pull request and each push to `main`, with a real
 Postgres, on Python 3.11 and 3.14. It fails if the tests reach less than 90% of the code. Nothing is
