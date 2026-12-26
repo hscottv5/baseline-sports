@@ -6,6 +6,8 @@ listing continues an earlier injury of the same player when the body part matche
 was not off the list for more than MAX_GAP of the team's games in between.
 
 An injury also gets one description, picked from everything the reports called it: see describe.
+If the same body part and side is hurt again later that season, it is marked as recurrent and linked
+to the first one: see link_recurrences.
 
 Used by `baseline ids`. db.assign_ids calls assign once for each player.
 """
@@ -29,6 +31,8 @@ INJURY_REASONS = {"Injury", "Illness", "Injury/Illness", "Concussion Protocol"}
 # For an injury whose body part is not given, and the parts that have no left or right.
 UNSPECIFIED = "Unspecified"
 NO_SIDE = {"Illness", "Head", "Neck", "Back", "Torso", UNSPECIFIED}
+# Two of these are not one problem coming back: a second cold, or two injuries nobody named.
+NEVER_RECURRENT = {"Illness", UNSPECIFIED}
 # Types that say how a player is being looked after, but not what is wrong. 'Surgery Recovery' does
 # say, so it is not one of these.
 VAGUE = re.compile(r"(?:NA|(?:injury|load|management|maintenance|recovery|rehab\w*|reconditioning|"
@@ -47,6 +51,8 @@ class Injury:
     games_listed: int = 0
     # What each listing called it: (is it vague, the side it gave, the description).
     listed: list = field(default_factory=list)
+    # The first injury like this one in the same season. None if this is the first.
+    parent_id: str | None = None
 
     # Pick one side and one description for the whole injury.
     def describe(self):
@@ -78,7 +84,7 @@ class Injury:
     # The columns in table order, for the INSERT in db.assign_ids.
     def values(self):
         return (self.injury_id, self.player_id, self.part, *self.describe(), self.first_date,
-                self.last_date, self.games_listed)
+                self.last_date, self.games_listed, self.parent_id is not None, self.parent_id)
 
 
 # Work out the side and body part from the text of one listing.
@@ -101,6 +107,27 @@ def side_and_part(reason, injury, type_, side):
             return ("" if part in NO_SIDE else side), part
     # An injury, but no body part was recognized.
     return "", UNSPECIFIED
+
+
+# Find the injuries that came back, and link each one to the first.
+def link_recurrences(injuries):
+    """Set parent_id on one player's injuries, given in date order.
+
+    Same means the same body part and side, whatever the type, because the reports often reword one
+    injury. An injury belongs to the season it started in, so every season begins again with no
+    parents.
+    """
+    firsts = {}
+    for injury in injuries:
+        if injury.part in NEVER_RECURRENT:
+            continue
+        side, _ = injury.describe()
+        # What must match. check.py and dbt/tests compare the same columns, so change them together.
+        same = (season_of(injury.first_date), injury.part, side)
+        # setdefault stores the first one, and returns it for every later one.
+        first = firsts.setdefault(same, injury)
+        if first is not injury:
+            injury.parent_id = first.injury_id
 
 
 # Group one player's rows into injuries, and give each row its IDs.
@@ -147,4 +174,5 @@ def assign(player_id, rows, team_days):
         # a new one there.
         started = first_seen.setdefault((injury.injury_id, season_of(day)), day)
         ids[index] = (injury.injury_id, started.isoformat())
+    link_recurrences(injuries)
     return injuries, ids

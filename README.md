@@ -192,11 +192,34 @@ The 5-game limit is a judgement call. It is `MAX_GAP` in `injuries.py`.
 | first_date | 2026-03-15, the first report that lists it |
 | last_date | 2026-04-02, the last report that lists it |
 | games_listed | 9, the games it was on the report for |
+| recurrent | true if the player already had this injury earlier that season |
+| injury_parent_id | 1630191-20251104, the first one that season. Empty (`NULL`) if this is the first |
 
 The reports often change how they describe one injury: `Left Knee Soreness`, then `Left ACL Surgery`,
 then `Left Knee Injury Management`. `injury_details` is the description that the most games were
 listed under, and the latest one if there is a tie. Wording that does not say what is wrong, such as
 `Injury Management`, is used only if there is nothing better. `injury_report` keeps every wording.
+
+A second injury to the same body part and side in one season is a re-aggravation, not a new injury.
+The type can differ, because the reports often reword one injury: `Left Knee Soreness`, then
+`Left Knee Sprain`.
+
+The first is the parent, and every later one has `recurrent` true and the first one's ID in
+`injury_parent_id`.
+
+- An injury belongs to the season it started in, and each season starts again.
+- Illness is never recurrent, and neither is an injury whose body part is `Unspecified`.
+- A gap of 5 team games or fewer is still the same injury, so it is not a recurrence.
+
+This counts the players with the most re-aggravations:
+
+```sql
+SELECT p.player, count(*) AS re_aggravations
+FROM injury i JOIN player p USING (player_id)
+WHERE i.recurrent
+GROUP BY p.player_id, p.player
+ORDER BY re_aggravations DESC;
+```
 
 ### Player details
 

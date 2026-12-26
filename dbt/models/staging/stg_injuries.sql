@@ -7,5 +7,7 @@ select
     {{ na_to_null('injury_details') }} as injury_details,
     first_date,
     last_date,
-    games_listed
+    games_listed,
+    recurrent as is_recurrent,
+    injury_parent_id
 from {{ source('baseline', 'injury') }}
