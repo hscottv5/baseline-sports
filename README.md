@@ -66,9 +66,15 @@ in a schema named `analytics`. The loaded tables are not changed.
 | `int_team_games` | One team in one game that counts: not postponed, and the team filed its report |
 | `fct_player_games` | One player on one game's report, marked if the game was lost to injury or illness |
 | `fct_injuries` | One injury, with the player, the dates and the games lost |
+| `team_season_injuries` | One team in one season, with its games lost, in total and per team game |
+| `body_part_season_injuries` | One body part in one season, with the injuries and the games lost to them |
 
 A game is lost to injury if the player is `Out` and the reason is `Injury` or `Concussion Protocol`.
 Illness is counted separately. Rest, trades and G League are neither.
+
+The two season tables count the regular season only, which includes every NBA Cup game except the
+championship. Two players out of the same game are two games lost. `body_part_season_injuries` puts
+left and right together, and counts only the injuries that cost at least one game.
 
 ```bash
 pip install -e ".[dbt]"    # once
