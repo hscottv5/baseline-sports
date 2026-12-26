@@ -1,3 +1,5 @@
+# What each final table holds, and what must be true of it. A test that finds rows fails.
+# `dbt docs generate` puts these descriptions next to the map of models.
 models:
   - name: fct_player_games
     description: One row is one player on one game's report.
@@ -6,12 +8,41 @@ models:
           arguments:
             columns: [game_date, matchup, team, player_name]
     columns:
+      - name: season
+        description: Such as 2025-26.
+      - name: game_date
+        description: The day of the game, Eastern time.
+      - name: matchup
+        description: Away team, then home team, such as DET@WAS.
+      - name: team
+        description: The player's team.
+      - name: player_name
+        description: As printed on the report. Count players by player_id instead.
+      - name: player_id
+        description: The NBA's own ID.
       - name: injury_id
+        description: The injury this listing is part of. NULL if the reason is something else, like Rest.
         data_tests:
           - relationships:
               arguments:
                 to: ref('fct_injuries')
                 field: injury_id
+      - name: game_type
+        description: Regular Season, NBA Cup, Play-In or Playoffs. NULL if not counted.
+      - name: is_regular_season
+        description: True for NBA Cup games too, except the championship. NULL if not counted.
+      - name: status
+        description: Out, Doubtful, Questionable, Probable or Available.
+      - name: reason
+        description: Injury, Illness, Rest, G League and so on.
+      - name: injury
+        description: What is hurt, without the side.
+      - name: injury_type
+        description: The kind of injury or the treatment, such as Sprain or Surgery.
+      - name: side
+        description: Left, Right or Bilateral.
+      - name: injury_details
+        description: Side, injury and type together, such as Left Calf Strain.
       - name: is_counted_game
         description: False if the game was postponed, so nothing was lost.
         data_tests: [not_null]
@@ -26,12 +57,28 @@ models:
     description: One row is one injury or illness from start to finish, with the games it cost.
     columns:
       - name: injury_id
+        description: The player ID and the injury's first date.
         data_tests: [unique, not_null]
+      - name: player_id
+        description: The NBA's own ID.
       - name: player_name
+        description: One spelling for each player.
         data_tests: [not_null]
+      - name: position
+        description: From the player's latest roster. NULL if not known.
+      - name: body_part
+        description: The side and the body part, such as Left Knee. Illness for an illness.
+      - name: first_date
+        description: The first report that lists it.
+      - name: last_date
+        description: The last report that lists it.
+      - name: games_listed
+        description: Games it was on the report for, whatever the player's status.
       - name: games_lost_to_injury
+        description: Games the player was Out for, in any part of the season.
         data_tests: [not_null]
       - name: games_lost_to_illness
+        description: The same, for the listings whose reason is Illness.
         data_tests: [not_null]
 
   - name: team_season_injuries
@@ -42,8 +89,10 @@ models:
             columns: [season, team]
     columns:
       - name: season
+        description: Such as 2025-26.
         data_tests: [not_null]
       - name: team
+        description: The team's three letters, such as DET.
         data_tests: [not_null]
       - name: team_games
         description: Games played whose report was loaded and that the team filed for.
@@ -52,6 +101,10 @@ models:
         description: Player games lost. Status Out, with reason Injury or Concussion Protocol.
       - name: games_lost_to_illness
         description: Player games lost. Status Out, with reason Illness.
+      - name: injury_games_lost_per_team_game
+        description: Players missing through injury in an average game. Compares unfinished seasons.
+      - name: illness_games_lost_per_team_game
+        description: Players missing through illness in an average game.
 
   - name: body_part_season_injuries
     description: One row is one body part in one regular season, for the whole league.
@@ -61,12 +114,17 @@ models:
             columns: [season, body_part]
     columns:
       - name: season
+        description: Such as 2025-26.
         data_tests: [not_null]
       - name: body_part
         description: Left, right and both sides are counted together.
         data_tests: [not_null]
       - name: injuries
         description: Injuries that cost at least one game that season.
+      - name: games_lost_to_injury
+        description: Player games lost to those injuries.
+      - name: games_lost_per_injury
+        description: The average for one injury.
 
 unit_tests:
   - name: only_an_injured_player_who_is_out_loses_the_game
