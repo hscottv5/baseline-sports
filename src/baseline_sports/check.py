@@ -31,6 +31,12 @@ CHECKS = [
      r"""SELECT DISTINCT injury FROM injury_report
          WHERE injury ~* '\m(surgery|repair|management|recovery|sprain|strain|tear|fracture"""
      r"""|contusion|soreness|tightness)\M' ORDER BY 1"""),
+    # The side has its own column. An injury may only name another one, as in 'Hamstring , Left
+    # Ankle' with side Right. `baseline load --reload` fixes rows from before there was a side.
+    ("no side is left in the injury column",
+     r"""SELECT DISTINCT injury, side FROM injury_report
+         WHERE injury ~* '\m(left|right|bilateral)\M'
+           AND (side = 'NA' OR injury ~* ('\m' || side || '\M')) ORDER BY 1, 2"""),
     # A row keeps Injury/Illness if classify.py knows none of its words. Rest and Family Reasons are
     # neither, so those may. Anything else needs a new keyword, or was loaded before classify.py.
     ("every Injury/Illness row is sorted into Injury or Illness",

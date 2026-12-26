@@ -4,6 +4,8 @@ The reports are meant to print 'Left Calf; Strain', with the body part before th
 kind after it. Many print it all before the semicolon instead: 'Right ACL Repair / Surgery',
 'Left Ankle Sprain'. This file moves the words that name a kind of injury or a treatment to type.
 
+It also takes the side out of the injury, so 'Left Knee' becomes 'Knee' and Left.
+
 Used by `baseline load`, through transform.py.
 """
 
@@ -53,3 +55,29 @@ def sort_terms(injury, type_):
     # The terms that were moved come first, then what the report already had as the type.
     moved = ", ".join(groups)
     return injury, f"{moved}; {type_}" if type_ else moved
+
+
+# A side. A few reports shorten it to one letter in front of the body part: 'L Ankle'.
+SIDE = re.compile(r"\b(?:left|right|bilateral|[lr](?= \w))\b", re.IGNORECASE)
+SIDES = {"l": "Left", "r": "Right", "b": "Bilateral"}
+
+
+# Find the first side in a text. injuries.py uses it too.
+def find_side(text):
+    """'Low Back Pain; R Hip' -> 'Right'. Blank if there is none."""
+    found = SIDE.search(text)
+    return SIDES[found[0][0].lower()] if found else ""
+
+
+# Take the side out of one row's injury. Nothing is dropped: the side is returned with the rest.
+def split_side(injury, type_):
+    """('Left Knee', 'Soreness') -> ('Knee', 'Left'). The side is blank if there is none."""
+    # type is only read when there is no injury, because it can name a second injury: 'Low Back'
+    # with 'Pain; Right Quad Contusion'. Its text stays as it is.
+    if not injury:
+        return injury, find_side(type_)
+    sides = {SIDES[text[0].lower()] for text in SIDE.findall(injury)}
+    # 'Left Left Knee' loses both. With two different sides, only the first is taken out, so
+    # 'Right Hamstring , Left Ankle' keeps 'Hamstring , Left Ankle' and still says it all.
+    count = 1 if len(sides) > 1 else 0  # 0 is all of them
+    return " ".join(SIDE.sub(" ", injury, count=count).split()), find_side(injury)

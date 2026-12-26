@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from baseline_sports.parse import Listing, ParsedReport
-from baseline_sports.terms import sort_terms
+from baseline_sports.terms import sort_terms, split_side
 from baseline_sports.transform import build_rows, first_last, split_reason
 
 DAY = date(2026, 3, 17)
@@ -15,24 +15,26 @@ def listing(day=DAY, player="Guard, Test", status="Out", reason="Rest"):
 
 @pytest.mark.parametrize(("text", "expected"), [
     # The examples from the handoff document.
-    ("Injury/Illness - Left Calf; Strain", ("Injury", "Left Calf", "Strain")),
+    ("Injury/Illness - Left Calf; Strain", ("Injury", "Calf", "Strain", "Left")),
     ("Injury/Illness - Low Back; Pain; Right Quad Contusion",
-     ("Injury", "Low Back", "Pain; Right Quad Contusion")),
-    ("Injury/Illness - N/A; Illness", ("Illness", "NA", "Illness")),
-    ("G League - Two-Way", ("G League", "Two-Way", "NA")),
-    ("Rest", ("Rest", "NA", "NA")),
+     ("Injury", "Low Back", "Pain; Right Quad Contusion", "NA")),
+    ("Injury/Illness - N/A; Illness", ("Illness", "NA", "Illness", "NA")),
+    ("G League - Two-Way", ("G League", "Two-Way", "NA", "NA")),
+    ("Rest", ("Rest", "NA", "NA", "NA")),
     # Only Injury/Illness is sorted. Another reason stays, whatever its text says.
-    ("Rest - Left Knee; Injury Management", ("Rest", "Left Knee", "Injury Management")),
+    ("Rest - Left Knee; Injury Management", ("Rest", "Knee", "Injury Management", "Left")),
     # Other spellings of a missing value.
-    ("Injury/Illness - N/a; Illness", ("Illness", "NA", "Illness")),
-    ("-", ("NA", "NA", "NA")),
-    ("", ("NA", "NA", "NA")),
-    ("Injury/Illness - Left Knee;", ("Injury", "Left Knee", "NA")),
-    ("Injury/Illness - \" \"; Flu-like symptoms", ("Illness", "NA", "Flu-like symptoms")),
-    ("Injury/Illness - Not Available; Migraine", ("Illness", "NA", "Migraine")),
+    ("Injury/Illness - N/a; Illness", ("Illness", "NA", "Illness", "NA")),
+    ("-", ("NA", "NA", "NA", "NA")),
+    ("", ("NA", "NA", "NA", "NA")),
+    ("Injury/Illness - Left Knee;", ("Injury", "Knee", "NA", "Left")),
+    ("Injury/Illness - \" \"; Flu-like symptoms", ("Illness", "NA", "Flu-like symptoms", "NA")),
+    ("Injury/Illness - Not Available; Migraine", ("Illness", "NA", "Migraine", "NA")),
+    # Only the side is given.
+    ("Injury/Illness - Left N/a; Foot contusion", ("Injury", "NA", "Foot contusion", "Left")),
     # A kind of injury or a treatment printed in the wrong half moves to type.
     ("Injury/Illness - Right ACL Repair / Surgery",
-     ("Injury", "Right ACL", "Repair / Surgery")),
+     ("Injury", "ACL", "Repair / Surgery", "Right")),
 ])
 def test_split_reason(text, expected):
     assert split_reason(text) == expected
@@ -60,6 +62,26 @@ def test_split_reason(text, expected):
 def test_sort_terms(injury, type_, expected):
     assert sort_terms(injury, type_) == expected
     assert sort_terms(*expected) == expected  # a second pass changes nothing
+
+
+# Each of these is printed this way in a real report.
+@pytest.mark.parametrize(("injury", "type_", "expected"), [
+    ("Left Calf", "Strain", ("Calf", "Left")),
+    ("Bilateral Knee", "Soreness", ("Knee", "Bilateral")),
+    ("Lower Left Leg", "Contusion", ("Lower Leg", "Left")),
+    ("Left Left Knee", "Soreness", ("Knee", "Left")),
+    ("Groin", "Strain", ("Groin", "")),
+    # With two sides, the second stays in the text.
+    ("Right Hamstring , Left Ankle", "Soreness", ("Hamstring , Left Ankle", "Right")),
+    # type is only read when there is no injury.
+    ("Low Back", "Pain; Right Quad Contusion", ("Low Back", "")),
+    ("", "Influenza; Left Knee Injury Management", ("", "Left")),
+    # One letter is a side only in front of a body part. This 'l' is a typing mistake.
+    ("L Ankle", "R Wrist; Soreness", ("Ankle", "Left")),
+    ("l", "Non Covid-19 Illness", ("l", "")),
+])
+def test_split_side(injury, type_, expected):
+    assert split_side(injury, type_) == expected
 
 
 @pytest.mark.parametrize(("printed", "expected"), [

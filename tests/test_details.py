@@ -93,7 +93,7 @@ def test_a_missing_file_stops_the_run():
 def test_details_are_stored_and_checked(conn):
     day = birth_date("NOV 01, 2025")
     load_day(conn, day, "url", "hash", [Row("2025-26", day, "07:00 (ET)", "BOS@NYK", "BOS",
-             "Alex Sample", "Out", "Rest", "NA", "NA")], [])
+             "Alex Sample", "Out", "Rest", "NA", "NA", "NA")], [])
     conn.execute("INSERT INTO player (player_id, player) VALUES ('1', 'Alex Sample')")
 
     def details_ok():

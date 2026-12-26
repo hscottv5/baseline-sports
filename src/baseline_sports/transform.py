@@ -8,7 +8,7 @@ from datetime import date
 
 from .classify import UNSORTED, classify
 from .seasons import season_of
-from .terms import sort_terms
+from .terms import sort_terms, split_side
 
 # How every missing value is written, in every table.
 NA = "NA"
@@ -29,6 +29,7 @@ class Row:
     reason: str
     injury: str
     type: str
+    side: str
 
     def values(self):
         """The columns in table order, for the INSERT in db.load_day."""
@@ -42,19 +43,20 @@ def fill(value):
     return NA if value.strip(' "“”').upper() in MISSING else value
 
 
-# Split the report's one reason column into reason, injury and type.
+# Split the report's one reason column into reason, injury, type and side.
 def split_reason(text):
-    """'Injury/Illness - Left Calf; Strain' -> ('Injury', 'Left Calf', 'Strain')"""
+    """'Injury/Illness - Left Calf; Strain' -> ('Injury', 'Calf', 'Strain', 'Left')"""
     # The reason comes before " - ". The injury and the type after it are split by ";".
     reason, _, detail = " ".join(text.split()).partition(" - ")
     injury, _, type_ = detail.partition(";")
     # Words such as Surgery or Sprain belong in type, wherever the report printed them.
     injury, type_ = sort_terms(injury.strip(), type_.strip())
-    reason, injury, type_ = fill(reason), fill(injury), fill(type_)
+    injury, side = split_side("" if fill(injury) == NA else injury, type_)
+    reason, injury, type_, side = fill(reason), fill(injury), fill(type_), fill(side)
     # The reports use one reason for both. The keywords in the text say which one it is.
     if reason == UNSORTED:
         reason = classify(injury, type_)
-    return reason, injury, type_
+    return reason, injury, type_, side
 
 
 # Turn "Last, First" into "First Last".

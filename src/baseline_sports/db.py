@@ -46,8 +46,8 @@ def load_day(conn, day, url, sha256, rows, not_submitted):
         cur.execute("DELETE FROM team_not_submitted WHERE game_date = %s", (day,))
         cur.executemany(
             """INSERT INTO injury_report (season, game_date, game_time, matchup, team, player,
-                   status, reason, injury, type)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                   status, reason, injury, type, side)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             [row.values() for row in rows],
         )
         cur.executemany(
@@ -106,7 +106,7 @@ def assign_ids(conn, directory):
     # to find it again, and the text that injuries.py needs.
     listings, unknown = defaultdict(list), set()
     for season, day, matchup, team, player, *text in conn.execute(
-            """SELECT season, game_date, matchup, team, player, reason, injury, type
+            """SELECT season, game_date, matchup, team, player, reason, injury, type, side
                FROM injury_report"""):
         # Look the name up. A name with no match is reported at the end.
         player_id = directory.find(player, season)

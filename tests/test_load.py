@@ -28,7 +28,8 @@ def test_pdf_to_postgres(conn, tmp_path):
     make_report(tmp_path / report_names(DAY)[0], [REPORT])
     assert load(conn, [DAY], tmp_path, session=None, out=lambda _: None) == []
     assert rows_in(conn) == [("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard", "Out",
-                              "Injury", "Left Calf", "Strain", "NA", "NA", "NA")]
+                              "Injury", "Calf", "Strain", "NA", "NA", "NA", "Left",
+                              "Left Calf Strain")]
     assert rows_in(conn, "team_not_submitted") == [(DAY, "DET@WAS", "WAS")]
 
 
@@ -54,12 +55,13 @@ def test_bad_day_is_reported_and_the_rest_still_load(conn, tmp_path):
 
 @pytest.mark.db
 def test_failed_reload_keeps_the_old_rows(conn):
-    good = Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard", "Out", "Rest", "NA", "NA")
-    blank = Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Wing", "Out", "", "NA", "NA")
+    good = Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard", "Out", "Rest", "NA", "NA",
+               "NA")
+    blank = Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Wing", "Out", "", "NA", "NA", "NA")
     load_day(conn, DAY, "url", "sha", [good], [])
     with pytest.raises(psycopg.errors.CheckViolation):
         load_day(conn, DAY, "url", "sha", [good, blank], [])
-    assert rows_in(conn) == [(*good.values(), "NA", "NA", "NA")]
+    assert rows_in(conn) == [(*good.values()[:-1], "NA", "NA", "NA", "NA", "NA")]
 
 
 def test_today_is_left_until_its_last_report_is_out():
@@ -79,10 +81,42 @@ def test_season_dates_are_in_order():
 @pytest.mark.db
 def test_a_database_with_the_old_column_names_is_renamed_with_its_rows(conn):
     load_day(conn, DAY, "url", "sha", [Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard",
-             "Out", "Injury", "Left Calf", "Strain")], [])
+             "Out", "Injury", "Calf", "Strain", "Left")], [])
     conn.execute("ALTER TABLE injury_report RENAME COLUMN injury TO body_area")
     conn.execute("ALTER TABLE injury_report RENAME COLUMN type TO severity")
     for _ in range(2):  # the second time there is nothing to rename
         migrate(conn)
         assert conn.execute("SELECT injury, type FROM injury_report").fetchall() == [
-            ("Left Calf", "Strain")]
+            ("Calf", "Strain")]
+
+
+@pytest.mark.db
+def test_a_side_worked_out_by_postgres_becomes_an_ordinary_column(conn):
+    conn.execute("ALTER TABLE injury_report DROP COLUMN side CASCADE")
+    conn.execute("""ALTER TABLE injury_report ADD COLUMN side text NOT NULL
+                    GENERATED ALWAYS AS ('Left') STORED""")
+    migrate(conn)
+    load_day(conn, DAY, "url", "sha", [Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard",
+             "Out", "Injury", "Calf", "Strain", "Right")], [])
+    assert conn.execute("SELECT side FROM injury_report").fetchall() == [("Right",)]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(("injury", "type_", "side", "details"), [
+    ("Knee", "Soreness", "Left", "Left Knee Soreness"),
+    ("Hamstring , Left Ankle", "Soreness", "Right", "Right Hamstring , Left Ankle Soreness"),
+    # Whatever is NA is left out.
+    ("Low Back", "Spasms", "NA", "Low Back Spasms"),
+    ("NA", "Foot contusion", "Left", "Left Foot contusion"),
+    ("Knee", "NA", "Right", "Right Knee"),
+    ("NA", "NA", "NA", "NA"),
+    # So is a repeat.
+    ("Illness", "Illness", "NA", "Illness"),
+    ("Hip", "Hip Flexor Strain", "Left", "Left Hip Flexor Strain"),
+    ("NA", "Influenza; Left Knee Injury Management", "Left",
+     "Influenza; Left Knee Injury Management"),
+])
+def test_injury_details(conn, injury, type_, side, details):
+    load_day(conn, DAY, "url", "sha", [Row("2026-27", DAY, "07:00", "DET@WAS", "DET", "Test Guard",
+             "Out", "Injury", injury, type_, side)], [])
+    assert conn.execute("SELECT injury_details FROM injury_report").fetchone() == (details,)
