@@ -180,8 +180,23 @@ between. The ID is the player ID and the injury's first date.
 
 The 5-game limit is a judgement call. It is `MAX_GAP` in `injuries.py`.
 
-`injury` has one row per injury: `body_part`, `first_date`,
-`last_date` and `games_listed`.
+`injury` has one row per injury:
+
+| Column | Example |
+|---|---|
+| injury_id | 1630191-20260315 |
+| player_id | 1630191 |
+| body_part | Knee, the area without a side. Every wording is grouped into about 20 areas |
+| side | Left, Right, Bilateral, or NA if no report gives one |
+| injury_details | Left ACL Surgery, the full description |
+| first_date | 2026-03-15, the first report that lists it |
+| last_date | 2026-04-02, the last report that lists it |
+| games_listed | 9, the games it was on the report for |
+
+The reports often change how they describe one injury: `Left Knee Soreness`, then `Left ACL Surgery`,
+then `Left Knee Injury Management`. `injury_details` is the description that the most games were
+listed under, and the latest one if there is a tie. Wording that does not say what is wrong, such as
+`Injury Management`, is used only if there is nothing better. `injury_report` keeps every wording.
 
 ### Player details
 

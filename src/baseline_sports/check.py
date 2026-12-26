@@ -102,6 +102,12 @@ CHECKS = [
                    FROM injury_report WHERE injury_id <> 'NA' GROUP BY injury_id, player_id) r
             USING (injury_id, player_id, first_date, last_date, games_listed)
         WHERE i.body_part IS NULL OR r.listed IS NULL ORDER BY 1"""),
+    # The description is picked from the listings, so it is only NA if none of them had one. An
+    # injury table from before it had descriptions fails this until `baseline ids` runs.
+    ("every injury has a description, if a report gave one",
+     """SELECT injury_id FROM injury i WHERE injury_details = 'NA' AND EXISTS (
+            SELECT FROM injury_report r
+            WHERE r.injury_id = i.injury_id AND r.injury_details <> 'NA') ORDER BY 1"""),
 ]
 
 

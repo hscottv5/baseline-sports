@@ -4,7 +4,7 @@ import pytest
 
 from baseline_sports.check import run_checks
 from baseline_sports.cli import refresh_ids, show_checks
-from baseline_sports.db import load_day, load_games
+from baseline_sports.db import load_day, load_games, migrate
 from baseline_sports.injuries import MAX_GAP, assign, side_and_part
 from baseline_sports.players import ALIASES, Directory, name_key
 from baseline_sports.schedule import Game
@@ -65,8 +65,9 @@ def test_side_and_part(text, expected):
     assert side_and_part(*text) == expected
 
 
-def row(game, area="Knee", reason="Injury", side="Left"):
-    return (DAYS[game], "BOS", reason, area, "Sprain", side)
+def row(game, area="Knee", reason="Injury", side="Left", type_="Sprain"):
+    details = " ".join(text for text in (side, area, type_) if text != "NA") or "NA"
+    return (DAYS[game], "BOS", reason, area, type_, side, details)
 
 
 def ids(*rows):
@@ -77,7 +78,40 @@ def ids(*rows):
 def test_one_injury_keeps_its_id_when_the_wording_changes():
     injuries, found = ids(row(0), row(1, "ACL"), row(2, side="NA"))
     assert found == ["7-20251101"] * 3
-    assert injuries == [("7-20251101", "7", "Left Knee", DAYS[0], DAYS[2], 3)]
+    assert injuries == [
+        ("7-20251101", "7", "Knee", "Left", "Left Knee Sprain", DAYS[0], DAYS[2], 3)]
+
+
+# Each case is the listings of one injury, in order, as (injury, type, side).
+@pytest.mark.parametrize(("listings", "expected"), [
+    # The one listed for the most games wins, whatever its capital letters.
+    ([("Knee", "Soreness", "Left"), ("ACL", "Surgery", "Left"), ("ACL", "surgery", "Left")],
+     ("Knee", "Left", "Left ACL surgery")),
+    # In a tie, the latest wins.
+    ([("Knee", "Soreness", "Left"), ("Knee", "Sprain", "Left")],
+     ("Knee", "Left", "Left Knee Sprain")),
+    # Injury management is not a description, unless there is no other.
+    ([("Knee", "Sprain", "Left"), ("Knee", "Injury Management", "Left"),
+      ("Knee", "Injury Management", "Left")], ("Knee", "Left", "Left Knee Sprain")),
+    ([("Knee", "Injury Management", "Left")], ("Knee", "Left", "Left Knee Injury Management")),
+    # A side that some listings leave out is filled in, and those listings count together.
+    ([("Knee", "Sprain", "NA"), ("Knee", "Sprain", "Left"), ("Knee", "Soreness", "Left")],
+     ("Knee", "Left", "Left Knee Sprain")),
+    # A part that is followed without a side still shows the one that was printed.
+    ([("Eye", "Contusion", "Left")], ("Head", "Left", "Left Eye Contusion")),
+    ([("Lower Back", "Spasms", "NA")], ("Back", "NA", "Lower Back Spasms")),
+    # Nothing was printed at all.
+    ([("NA", "NA", "NA")], ("Unspecified", "NA", "NA")),
+])
+def test_one_description_for_each_injury(listings, expected):
+    injuries, _ = ids(*[row(game, area, side=side, type_=type_)
+                        for game, (area, type_, side) in enumerate(listings)])
+    assert [injury[2:5] for injury in injuries] == [expected]
+
+
+def test_a_concussion_protocol_listing_describes_itself():
+    injuries, _ = ids(row(0, "NA", "Concussion Protocol", "NA", "NA"))
+    assert injuries[0][2:5] == ("Head", "NA", "Concussion Protocol")
 
 
 def test_the_gap_limit():
@@ -98,7 +132,7 @@ def test_other_side_and_other_reasons():
 
 def test_occurrence_id_starts_again_each_season_but_the_injury_does_not():
     days = [date(2025, 4, 10), date(2025, 4, 13), date(2025, 10, 21), date(2025, 10, 23)]
-    rows = [(day, "BOS", "Injury", "Knee", "Surgery", "Left") for day in days]
+    rows = [(day, "BOS", "Injury", "Knee", "Surgery", "Left", "Left Knee Surgery") for day in days]
     _, found = assign("7", rows, {"BOS": days})
     assert {pair[0] for pair in found} == {"7-20250410"}
     assert [pair[1] for pair in found] == ["2025-04-10"] * 2 + ["2025-10-21"] * 2
@@ -162,6 +196,7 @@ def test_an_unknown_player_is_named_and_fails_the_check(loaded, monkeypatch):
     ("INSERT INTO injury_report SELECT season, game_date, game_time, 'LAL@NYK', 'LAL', player, "
      "status, reason, injury, type, player_id FROM injury_report LIMIT 1", "two teams"),
     ("UPDATE injury SET games_listed = 9", "agrees with the rows"),
+    ("UPDATE injury SET injury_details = 'NA'", "has a description"),
     ("DELETE FROM source_report WHERE report_date = '2025-11-03'", "has a report"),
 ])
 def test_each_check_catches_its_problem(loaded, monkeypatch, damage, check):
@@ -171,3 +206,22 @@ def test_each_check_catches_its_problem(loaded, monkeypatch, damage, check):
     assert failed(loaded) == []
     loaded.execute(damage)
     assert any(check in name for name in failed(loaded))
+
+
+# A database from before the injury table had a side: its rows are split, and nothing is lost.
+@pytest.mark.db
+def test_an_older_injury_table_is_split_into_body_part_and_side(conn):
+    conn.execute("""
+        DROP TABLE injury;
+        CREATE TABLE injury (injury_id text PRIMARY KEY, player_id text, body_part text,
+                             first_date date, last_date date, games_listed integer);
+        INSERT INTO player VALUES ('7', 'Alex Sample');
+        INSERT INTO injury VALUES
+            ('7-20251101', '7', 'Right Lower Leg', '2025-11-01', '2025-11-03', 2),
+            ('7-20251105', '7', 'Illness', '2025-11-05', '2025-11-05', 1);
+    """)
+    for _ in range(2):  # running it again changes nothing
+        migrate(conn)
+        assert conn.execute("SELECT * FROM injury ORDER BY first_date").fetchall() == [
+            ("7-20251101", "7", "Lower Leg", "Right", "NA", START, date(2025, 11, 3), 2),
+            ("7-20251105", "7", "Illness", "NA", "NA", date(2025, 11, 5), date(2025, 11, 5), 1)]

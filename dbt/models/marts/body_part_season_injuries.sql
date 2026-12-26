@@ -3,8 +3,7 @@
 with games_lost as (
     select
         player_games.season,
-        -- 'Left Lower Leg' becomes 'Lower Leg'.
-        regexp_replace(injuries.body_part, '^(Left|Right|Bilateral) ', '') as body_part,
+        injuries.body_part,
         player_games.injury_id
     from {{ ref('fct_player_games') }} as player_games
     left join {{ ref('fct_injuries') }} as injuries

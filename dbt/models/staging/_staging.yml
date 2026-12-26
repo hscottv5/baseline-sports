@@ -67,6 +67,11 @@ models:
                 field: player_id
       - name: body_part
         data_tests: [not_null]
+      - name: side
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Left, Right, Bilateral]
 
   - name: stg_players
     description: One row is one player, with real dates and numbers. NA is NULL.
