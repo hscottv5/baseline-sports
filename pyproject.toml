@@ -12,7 +12,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "reportlab>=4", "ruff>=0.6"]
+api = ["fastapi>=0.168", "uvicorn>=0.30"]
+# The tests call the API, so dev installs it too. httpx2 is what FastAPI's test client runs on.
+dev = [
+    "baseline-sports[api]",
+    "httpx2>=2",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "reportlab>=4",
+    "ruff>=0.6",
+]
 # Version 2 of dbt does not list Postgres as supported.
 dbt = ["dbt-core>=1.12,<2", "dbt-postgres>=1.11,<2"]
 

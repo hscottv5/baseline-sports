@@ -4,7 +4,8 @@
 
 NBA injury history since 2021-22, with every injury taken from the league's official injury
 report PDFs and stored in Postgres. dbt turns it into tested tables that answer one question: how many
-games does each team lose to injury? An API and a web app showing league trends come next.
+games does each team lose to injury? An API serves those tables as JSON. A web app showing league trends
+comes next.
 
 ![Workflow: baseline commands load NBA injury reports, games and players into Postgres, and dbt builds the analytics tables that will feed an API and a web app](docs/workflow.png)
 
@@ -98,6 +99,28 @@ you can click through.
 
 dbt connects to the database from `docker-compose.yml`. To use another one, set `PGHOST`, `PGPORT`,
 `PGUSER`, `PGPASSWORD` and `PGDATABASE`, because dbt does not read `.env`.
+
+### Run the API
+
+The API returns the tables dbt built as JSON. It only reads, so it cannot change your data. Run
+`dbt build` first, then start it from the project folder:
+
+```bash
+pip install -e ".[api]"    # once
+uvicorn baseline_sports.api:app --reload
+```
+
+Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C to stop. It uses the
+`DATABASE_URL` in `.env`.
+
+| Endpoint | Returns |
+|---|---|
+| `/health` | `ok` if the API can reach the database |
+| `/seasons` | The seasons you can ask for, newest first |
+| `/seasons/2025-26/teams` | Every team's games lost that season, highest injury rate first |
+
+A season of the wrong shape, such as `2025`, is a 422 error. A season with no data is a 404. If the
+database is down or `dbt build` has not been run, it is a 503 with a message that says which.
 
 ## The data
 
@@ -238,6 +261,7 @@ ORDER BY games_missed DESC;
 | Injuries | `injuries.py` | Follows each injury from start to finish |
 | Check | `check.py` | Looks for missing days, blanks, unknown games and wrong IDs |
 | Load | `db.py` | Replaces one day at a time, all or nothing |
+| Serve | `api.py` | Returns the dbt tables as JSON |
 
 A page that does not look as expected fails that day with a message, and the other days carry on.
 
@@ -254,6 +278,9 @@ any database whose name does not end in `_test`. Add `--cov` to see how much of 
 
 `test_sample_load.py` runs all five commands on three days of made-up reports, then expects `baseline
 check` to pass. A second run has wording nobody has seen before, and expects it to fail.
+
+`test_api.py` calls every endpoint against a few made-up rows, including wrong seasons and a database
+that is down.
 
 `baseline check` asks whether the load worked. `dbt build` asks whether the tables made from it are
 right, in three ways:
