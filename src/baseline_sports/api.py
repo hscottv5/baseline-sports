@@ -84,6 +84,12 @@ class TeamSeason(BaseModel):
     injury_games_lost_per_team_game: float
     illness_games_lost_per_team_game: float
 
+class BodyPartSeason(BaseModel):
+    season: str
+    body_part: str
+    injuries: int
+    games_lost_to_injury: int
+    games_lost_per_injury: float 
 
 # --- The endpoints ---
 # The text under each function's name is what the /docs page shows for it.
@@ -105,6 +111,21 @@ def seasons(conn: Database) -> list[str]:
 @app.get("/seasons/{season}/teams")
 def season_teams(season: Season, conn: Database) -> list[TeamSeason]:
     """Every team's games lost in one regular season, highest injury rate first."""
+    # %s keeps the season apart from the SQL, so typed text can never run as a command.
+    rows = conn.execute(
+        """SELECT * FROM analytics.team_season_injuries
+           WHERE season = %s
+           ORDER BY injury_games_lost_per_team_game DESC, team""",
+        (season,)).fetchall()
+    # Every loaded season has teams, so no rows means there is no such season.
+    if not rows:
+        raise HTTPException(404, f"There is no data for the season {season}.")
+    return rows
+
+
+@app.get("/seasons/{season}/body-parts")
+def season_teams(season: Season, conn: Database) -> list[TeamSeason]:
+    """Number of injuries listed by body part"""
     # %s keeps the season apart from the SQL, so typed text can never run as a command.
     rows = conn.execute(
         """SELECT * FROM analytics.team_season_injuries
