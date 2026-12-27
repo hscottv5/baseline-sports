@@ -1,6 +1,7 @@
 """The API, against a real Postgres with a few made-up rows in place of the tables dbt builds."""
 
 import os
+from datetime import UTC, datetime
 
 import psycopg
 import pytest
@@ -89,6 +90,14 @@ def analytics(conn):
             SELECT game_date, matchup, team, player_name, status, '07:00 (ET)' AS game_time,
                 CASE WHEN injury_id IS NOT NULL THEN date '2025-11-01' END AS season_first_date
             FROM analytics.fct_player_games;
+        CREATE TABLE analytics.stg_source_reports (
+            report_date date, url text, sha256 text, row_count integer, loaded_at timestamptz);
+        INSERT INTO analytics.stg_source_reports VALUES
+            ('2025-11-01', 'https://example.com/1.pdf', 'aaa', 2, '2025-12-01 12:00+00'),
+            ('2025-11-03', 'https://example.com/3.pdf', 'bbb', 1, '2025-12-01 12:00+00');
+        CREATE TABLE analytics.stg_teams_not_submitted (game_date date, matchup text, team text);
+        INSERT INTO analytics.stg_teams_not_submitted VALUES
+            ('2025-11-01', 'BBB@AAA', 'BBB'), ('2025-11-03', 'AAA@BBB', 'BBB');
     """)
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS analytics CASCADE")
@@ -299,6 +308,25 @@ def test_a_report_row_has_every_field(client):
         "is_regular_season": True, "status": "Out", "reason": "Injury", "injury": "Knee",
         "injury_type": "Sprain", "side": "Left", "injury_details": "Left Knee Sprain",
         "is_counted_game": True, "is_lost_to_injury": True, "is_lost_to_illness": False}]
+
+
+# --- Load records ---
+@pytest.mark.parametrize(("path", "field"), [
+    ("/report-days", "report_date"), ("/teams-not-submitted", "game_date")])
+def test_load_records_are_newest_first_and_can_be_filtered(client, path, field):
+    assert found(client, path, field) == ["2025-11-03", "2025-11-01"]
+    assert found(client, f"{path}?date_from=2025-11-02", field) == ["2025-11-03"]
+    assert found(client, f"{path}?date_to=2025-11-02", field) == ["2025-11-01"]
+
+
+def test_load_records_have_every_field(client):
+    day = client.get("/report-days").json()["items"][0]
+    # The hour depends on the time zone of the database, so compare the moment.
+    assert datetime.fromisoformat(day.pop("loaded_at")) == datetime(2025, 12, 1, 12, tzinfo=UTC)
+    assert day == {"report_date": "2025-11-03", "url": "https://example.com/3.pdf",
+                   "sha256": "bbb", "row_count": 1}
+    assert client.get("/teams-not-submitted").json()["items"][0] == {
+        "game_date": "2025-11-03", "matchup": "AAA@BBB", "team": "BBB"}
 
 
 # --- When something is wrong ---

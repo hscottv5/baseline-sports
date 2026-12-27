@@ -125,6 +125,8 @@ Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C t
 | `/injuries?is_recurrent=true` | Injuries, newest first. Filters: `body_part`, `is_recurrent`, `date_from`, `date_to` |
 | `/games?team=DET` | The schedule, newest first. Filters: `season`, `team`, `game_type`, `date_from`, `date_to` |
 | `/player-games?season=2025-26&status=Out` | Every row of the injury reports, newest first. Filters: `season`, `team`, `player_id`, `injury_id`, `status`, `reason`, `date_from`, `date_to` |
+| `/report-days` | The NBA report behind each day of data, newest first. Filters: `date_from`, `date_to` |
+| `/teams-not-submitted` | Teams that had not sent in their injuries, newest first. Filters: `date_from`, `date_to` |
 
 Long lists, such as `/players`, come one page at a time. `limit` is the page size, 50 unless you ask
 for up to 500, and `offset` is how many rows to skip. `total` in the answer counts every match.
