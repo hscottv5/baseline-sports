@@ -83,7 +83,8 @@ Illness is counted separately. Rest, trades and G League are neither.
 
 The two season tables count the regular season only, which includes every NBA Cup game except the
 championship. Two players out of the same game are two games lost. `body_part_season_injuries` puts
-left and right together, and counts only the injuries that cost at least one game.
+left and right together, and counts only the injuries that cost at least one game. Its
+`recurrent_injuries` column is how many of those were the same injury again that season.
 
 This lists the teams that lost the most in one season:
 

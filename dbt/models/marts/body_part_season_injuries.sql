@@ -4,7 +4,8 @@ with games_lost as (
     select
         player_games.season,
         injuries.body_part,
-        player_games.injury_id
+        player_games.injury_id,
+        injuries.is_recurrent
     from {{ ref('fct_player_games') }} as player_games
     left join {{ ref('fct_injuries') }} as injuries
         on injuries.injury_id = player_games.injury_id
@@ -20,6 +21,8 @@ select
         as body_part,
     -- Injuries that cost at least one game. One that runs into a new season counts in both.
     count(distinct injury_id) as injuries,
+    -- How many of those were re-aggravations: the same body part and side, earlier that season.
+    count(distinct injury_id) filter (where is_recurrent) as recurrent_injuries,
     count(*) as games_lost_to_injury,
     round(count(*)::numeric / count(distinct injury_id), 1) as games_lost_per_injury
 from games_lost

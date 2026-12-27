@@ -136,7 +136,10 @@ models:
         description: Left, right and both sides are counted together.
         data_tests: [not_null]
       - name: injuries
-        description: Injuries that cost at least one game that season.
+        description: Injuries that cost at least one game that season, re-aggravations included.
+      - name: recurrent_injuries
+        description: How many of those injuries were re-aggravations. See is_recurrent in fct_injuries.
+        data_tests: [not_null]
       - name: games_lost_to_injury
         description: Player games lost to those injuries.
       - name: games_lost_per_injury
@@ -236,12 +239,12 @@ unit_tests:
           - {season: 2025-26, injury_id: c, is_regular_season: true, is_lost_to_injury: true}
       - input: ref('fct_injuries')
         rows:
-          - {injury_id: a, body_part: Lower Leg, side: Left}
-          - {injury_id: b, body_part: Lower Leg, side: Right}
-          - {injury_id: c, body_part: Illness}
+          - {injury_id: a, body_part: Lower Leg, side: Left, is_recurrent: false}
+          - {injury_id: b, body_part: Lower Leg, side: Right, is_recurrent: true}
+          - {injury_id: c, body_part: Illness, is_recurrent: false}
     expect:
       rows:
-        - {season: 2025-26, body_part: Lower Leg, injuries: 2, games_lost_to_injury: 3,
-           games_lost_per_injury: "1.5"}
-        - {season: 2025-26, body_part: Other, injuries: 1, games_lost_to_injury: 1,
-           games_lost_per_injury: "1.0"}
+        - {season: 2025-26, body_part: Lower Leg, injuries: 2, recurrent_injuries: 1,
+           games_lost_to_injury: 3, games_lost_per_injury: "1.5"}
+        - {season: 2025-26, body_part: Other, injuries: 1, recurrent_injuries: 0,
+           games_lost_to_injury: 1, games_lost_per_injury: "1.0"}
