@@ -68,6 +68,27 @@ def analytics(conn):
              true),
             ('2025-26', '2025-11-01', 'AAA@CCC', 'AAA', 'CCC', 'NBA Cup', 'Group Play', 'Final',
              true);
+        CREATE TABLE analytics.fct_player_games (
+            season text, game_date date, matchup text, team text, player_name text, player_id text,
+            injury_id text, game_type text, is_regular_season boolean, status text, reason text,
+            injury text, injury_type text, side text, injury_details text, is_counted_game boolean,
+            is_lost_to_injury boolean, is_lost_to_illness boolean);
+        INSERT INTO analytics.fct_player_games VALUES
+            ('2025-26', '2025-11-01', 'AAA@CCC', 'AAA', 'Alex Sample', '1', '1-20251101',
+             'NBA Cup', true, 'Out', 'Injury', 'Knee', 'Sprain', 'Left', 'Left Knee Sprain', true,
+             true, false),
+            ('2025-26', '2025-11-01', 'AAA@CCC', 'CCC', 'Bo Sample', '2', '2-20251101',
+             'NBA Cup', true, 'Out', 'Illness', 'Illness', NULL, NULL, 'Illness', true, false,
+             true),
+            ('2025-26', '2025-11-03', 'AAA@BBB', 'AAA', 'Alex Sample', '1', NULL, NULL, NULL,
+             'Questionable', 'Rest', NULL, NULL, NULL, NULL, false, false, false),
+            ('2024-25', '2025-01-05', 'AAA@BBB', 'AAA', 'Alex Sample', '1', NULL,
+             'Regular Season', true, NULL, 'Rest', NULL, NULL, NULL, NULL, true, false, false);
+        -- The real one repeats most of these columns. The API needs only the last two.
+        CREATE TABLE analytics.stg_injury_reports AS
+            SELECT game_date, matchup, team, player_name, status, '07:00 (ET)' AS game_time,
+                CASE WHEN injury_id IS NOT NULL THEN date '2025-11-01' END AS season_first_date
+            FROM analytics.fct_player_games;
     """)
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS analytics CASCADE")
@@ -239,9 +260,45 @@ def test_a_game_has_every_field(client):
 
 @pytest.mark.parametrize("path", [
     "/injuries?date_from=yesterday", "/injuries?date_to=2025-02-30", "/injuries?is_recurrent=x",
-    "/games?season=2025", "/games?team=det", "/games?game_type=Friendly"])
+    "/games?season=2025", "/games?team=det", "/games?game_type=Friendly",
+    "/player-games?status=Injured", "/player-games?player_id=alex"])
 def test_a_badly_formed_filter_is_refused(client, path):
     assert client.get(path).status_code == 422
+
+
+# --- The rows of the injury reports ---
+ALEX, BO, POSTPONED, LAST_SEASON = (
+    ["2025-11-01", "Alex Sample"], ["2025-11-01", "Bo Sample"], ["2025-11-03", "Alex Sample"],
+    ["2025-01-05", "Alex Sample"])
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("", [POSTPONED, ALEX, BO, LAST_SEASON]),
+    ("season=2024-25", [LAST_SEASON]),
+    ("team=CCC", [BO]),
+    ("player_id=1", [POSTPONED, ALEX, LAST_SEASON]),
+    ("injury_id=1-20251101", [ALEX]),
+    ("status=Out", [ALEX, BO]),
+    ("reason=Rest", [POSTPONED, LAST_SEASON]),
+    ("date_from=2025-11-01&date_to=2025-11-02", [ALEX, BO]),
+    # Filters add up.
+    ("player_id=1&status=Out&reason=Injury", [ALEX]),
+    ("player_id=1&team=CCC", []),
+])
+def test_report_rows_can_be_filtered(client, query, expected):
+    rows = client.get(f"/player-games?{query}").json()
+    assert [[row["game_date"], row["player_name"]] for row in rows["items"]] == expected
+    assert rows["total"] == len(expected)
+
+
+def test_a_report_row_has_every_field(client):
+    assert client.get("/player-games?injury_id=1-20251101").json()["items"] == [{
+        "season": "2025-26", "game_date": "2025-11-01", "game_time": "07:00 (ET)",
+        "matchup": "AAA@CCC", "team": "AAA", "player_name": "Alex Sample", "player_id": "1",
+        "injury_id": "1-20251101", "season_first_date": "2025-11-01", "game_type": "NBA Cup",
+        "is_regular_season": True, "status": "Out", "reason": "Injury", "injury": "Knee",
+        "injury_type": "Sprain", "side": "Left", "injury_details": "Left Knee Sprain",
+        "is_counted_game": True, "is_lost_to_injury": True, "is_lost_to_illness": False}]
 
 
 # --- When something is wrong ---
