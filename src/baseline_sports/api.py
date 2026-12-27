@@ -7,18 +7,19 @@ What happens on each request:
 
 1. FastAPI matches the address to a function below, and checks the input, such as the season.
 2. connect() opens a read-only connection to the database for that one request.
-3. The function runs one SELECT.
+3. The function runs a SELECT. Long lists are sent a page at a time, by read_page().
 4. The response model checks every row, and FastAPI sends it as JSON.
 
 Nothing here writes to the database or works out a number. dbt has already done that.
 """
 
 import os
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Generic, TypeVar
 
 import psycopg
 from dotenv import find_dotenv, load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Path
+from fastapi import Depends, FastAPI, HTTPException, Path, Query
 from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel
@@ -51,7 +52,7 @@ Database = Annotated[psycopg.Connection, Depends(connect)]
 
 
 # --- When something is wrong ---
-# Both of these are 503, "not available right now", because the request itself was fine.
+# The first two are 503, "not available right now", because the request itself was fine.
 @app.exception_handler(psycopg.OperationalError)
 def database_is_down(request, error):
     # The real error can name the server and user, so it is not sent.
@@ -63,9 +64,33 @@ def tables_are_missing(request, error):
     return JSONResponse({"detail": "The tables are not built yet. Run dbt build first."}, 503)
 
 
+# Text that Postgres cannot even read, such as a zero byte. That is a bad request, so 422.
+@app.exception_handler(psycopg.DataError)
+def text_is_not_valid(request, error):
+    return JSONResponse({"detail": "One of the values is not valid text."}, 422)
+
+
 # --- The input ---
 # A season such as 2025-26. FastAPI answers 422 for anything of another shape.
 Season = Annotated[str, Path(pattern=r"^\d{4}-\d{2}$", examples=["2025-26"])]
+PlayerId = Annotated[str, Path(pattern=r"^\d+$", description="The NBA's own ID, from /players.")]
+Search = Annotated[str | None, Query(min_length=1, description="Part of a name, such as curry.")]
+
+
+# Which page of a long list to send. An endpoint with a parameter of type Paging gets these two.
+class PageChoice(BaseModel):
+    limit: int
+    offset: int
+
+
+def page_choice(
+    limit: Annotated[int, Query(ge=1, le=500, description="How many rows to send.")] = 50,
+    offset: Annotated[int, Query(ge=0, le=1_000_000, description="How many to skip first.")] = 0,
+):
+    return PageChoice(limit=limit, offset=offset)
+
+
+Paging = Annotated[PageChoice, Depends(page_choice)]
 
 
 # --- The responses ---
@@ -92,6 +117,79 @@ class BodyPartSeason(BaseModel):
     recurrent_injuries: int
     games_lost_to_injury: int
     games_lost_per_injury: float
+
+
+# Fields that can be null are the ones the reports or rosters leave out.
+class Player(BaseModel):
+    player_id: str
+    player_name: str
+    date_of_birth: date | None
+    height_inches: int | None
+    weight_pounds: int | None
+    position: str | None
+    college: str | None
+    drafted_team: str | None
+    draft_year: int | None
+    draft_round: int | None
+    pick_number: int | None
+    is_undrafted: bool
+    seasons_of_experience: int | None
+    is_in_nba: bool
+
+
+class Injury(BaseModel):
+    injury_id: str
+    player_id: str
+    player_name: str
+    position: str | None
+    body_part: str
+    side: str | None
+    injury_details: str | None
+    first_date: date
+    last_date: date
+    games_listed: int
+    is_recurrent: bool
+    injury_parent_id: str | None
+    games_lost_to_injury: int
+    games_lost_to_illness: int
+
+
+# One page of a long list. Page[Player] is a page whose items are players.
+Item = TypeVar("Item")
+
+
+class Page(BaseModel, Generic[Item]):
+    total: int  # rows that match, on every page together
+    limit: int
+    offset: int
+    items: list[Item]
+
+
+# --- Reading a page ---
+# Every long list works the same way, so the SQL for it is written once.
+def read_page(conn, table, filters, order, paging):
+    """Return one page of the table, as the fields of Page.
+
+    filters: (condition, value) pairs. A pair whose value is None was not asked for, so it is left
+    out. table, order and the conditions are always written in this file. Only the values come from
+    the request, and they go in through %s.
+    """
+    used = [(condition, value) for condition, value in filters if value is not None]
+    where = " AND ".join(condition for condition, _ in used) or "true"
+    values = [value for _, value in used]
+    # The total first, then the rows of this page. order must never tie, or a row could be on two
+    # pages.
+    total = conn.execute(f"SELECT count(*) AS total FROM {table} WHERE {where}", values).fetchone()
+    items = conn.execute(
+        f"SELECT * FROM {table} WHERE {where} ORDER BY {order} LIMIT %s OFFSET %s",
+        [*values, paging.limit, paging.offset]).fetchall()
+    return {**total, "limit": paging.limit, "offset": paging.offset, "items": items}
+
+
+# Small letters without accents, so that vucevic finds Vučević. NFD splits a letter from its accent.
+def plain(text):
+    """The SQL that simplifies a column, or a %s."""
+    return rf"lower(regexp_replace(normalize({text}, NFD), '[\u0300-\u036f]', '', 'g'))"
 
 
 # --- The endpoints ---
@@ -138,4 +236,30 @@ def season_teams_body_parts(season: Season, conn: Database) -> list[BodyPartSeas
     # Every loaded season has body parts, so no rows means there is no such season.
     if not rows:
         raise HTTPException(404, f"There is no data for the season {season}.")
+    return rows
+
+
+@app.get("/players")
+def players(
+    conn: Database, paging: Paging, search: Search = None, is_in_nba: bool | None = None,
+) -> Page[Player]:
+    """Players and all their details, by name."""
+    return read_page(conn, "analytics.stg_players", [
+        (f"strpos({plain('player_name')}, {plain('%s::text')}) > 0", search),
+        ("is_in_nba = %s", is_in_nba),
+    ], "player_name, player_id", paging)
+
+
+@app.get("/players/{player_id}/injuries")
+def player_injuries(player_id: PlayerId, conn: Database) -> list[Injury]:
+    """One player's injuries, newest first."""
+    rows = conn.execute(
+        """SELECT * FROM analytics.fct_injuries
+           WHERE player_id = %s
+           ORDER BY first_date DESC""",
+        (player_id,)).fetchall()
+    # No rows can also mean a player who was never hurt, so look the player up before saying 404.
+    if not rows and not conn.execute(
+            "SELECT 1 FROM analytics.stg_players WHERE player_id = %s", (player_id,)).fetchone():
+        raise HTTPException(404, f"There is no player with the ID {player_id}.")
     return rows

@@ -34,6 +34,30 @@ def analytics(conn):
             ('2025-26', 'Back', 1, 0, 10, 10.0),
             ('2025-26', 'Knee', 6, 2, 30, 5.0),
             ('2025-26', 'Ankle', 4, 1, 10, 2.5);
+        CREATE TABLE analytics.stg_players (
+            player_id text, player_name text, date_of_birth date, height_inches integer,
+            weight_pounds integer, position text, college text, drafted_team text,
+            draft_year integer, draft_round integer, pick_number integer, is_undrafted boolean,
+            seasons_of_experience integer, is_in_nba boolean);
+        INSERT INTO analytics.stg_players VALUES
+            ('1', 'Alex Sample', '1999-06-08', 75, 200, 'G', 'Sample State', 'SEA', 2022, 1, 24,
+             false, 4, true),
+            ('2', 'Bo Šample', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, true, NULL,
+             false),
+            ('3', 'Cy Other', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, true, NULL,
+             true);
+        CREATE TABLE analytics.fct_injuries (
+            injury_id text, player_id text, player_name text, position text, body_part text,
+            side text, injury_details text, first_date date, last_date date, games_listed integer,
+            is_recurrent boolean, injury_parent_id text, games_lost_to_injury bigint,
+            games_lost_to_illness bigint);
+        INSERT INTO analytics.fct_injuries VALUES
+            ('1-20251101', '1', 'Alex Sample', 'G', 'Knee', 'Left', 'Left Knee Sprain',
+             '2025-11-01', '2025-11-05', 3, false, NULL, 2, 0),
+            ('1-20260110', '1', 'Alex Sample', 'G', 'Knee', 'Left', 'Left Knee Soreness',
+             '2026-01-10', '2026-01-10', 1, true, '1-20251101', 1, 0),
+            ('2-20251101', '2', 'Bo Šample', NULL, 'Illness', NULL, NULL,
+             '2025-11-01', '2025-11-01', 1, false, NULL, 0, 1);
     """)
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS analytics CASCADE")
@@ -95,6 +119,74 @@ def test_a_badly_formed_season_is_refused(client, season, table):
     assert client.get(f"/seasons/{season}/{table}").status_code == 422
 
 
+# --- Players ---
+def names(response):
+    assert response.status_code == 200
+    return [row["player_name"] for row in response.json()["items"]]
+
+
+def test_a_player_has_every_field_and_missing_ones_are_null(client):
+    alex, bo, _ = client.get("/players").json()["items"]
+    assert alex == {
+        "player_id": "1", "player_name": "Alex Sample", "date_of_birth": "1999-06-08",
+        "height_inches": 75, "weight_pounds": 200, "position": "G", "college": "Sample State",
+        "drafted_team": "SEA", "draft_year": 2022, "draft_round": 1, "pick_number": 24,
+        "is_undrafted": False, "seasons_of_experience": 4, "is_in_nba": True}
+    assert bo["college"] is None
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("", ["Alex Sample", "Bo Šample", "Cy Other"]),
+    # Any part of the name, whatever its capital letters and accents.
+    ("search=sample", ["Alex Sample", "Bo Šample"]),
+    ("search=%C5%A0AMP", ["Alex Sample", "Bo Šample"]),
+    ("search=sample&is_in_nba=true", ["Alex Sample"]),
+    ("search=nobody", []),
+    # These mean "anything" in a LIKE search. Here they are only letters.
+    ("search=%25", []),
+    ("search=_", []),
+])
+def test_players_can_be_searched(client, query, expected):
+    assert names(client.get(f"/players?{query}")) == expected
+
+
+def test_pages_do_not_overlap_and_the_total_counts_them_all(client):
+    first = client.get("/players?limit=2")
+    assert names(first) == ["Alex Sample", "Bo Šample"]
+    assert {**first.json(), "items": None} == {"total": 3, "limit": 2, "offset": 0, "items": None}
+    assert names(client.get("/players?limit=2&offset=2")) == ["Cy Other"]
+    # Past the end is an empty page, not an error.
+    past = client.get("/players?offset=100")
+    assert names(past) == [] and past.json()["total"] == 3
+
+
+@pytest.mark.parametrize("query", [
+    "limit=0", "limit=501", "limit=ten", "offset=-1", "search=", "search=%00", "is_in_nba=maybe"])
+def test_a_badly_formed_question_is_refused(client, query):
+    assert client.get(f"/players?{query}").status_code == 422
+
+
+def test_a_players_injuries_are_newest_first_and_show_what_came_back(client):
+    response = client.get("/players/1/injuries")
+    assert response.status_code == 200
+    again, first = response.json()
+    assert first == {
+        "injury_id": "1-20251101", "player_id": "1", "player_name": "Alex Sample",
+        "position": "G", "body_part": "Knee", "side": "Left",
+        "injury_details": "Left Knee Sprain", "first_date": "2025-11-01",
+        "last_date": "2025-11-05", "games_listed": 3, "is_recurrent": False,
+        "injury_parent_id": None, "games_lost_to_injury": 2, "games_lost_to_illness": 0}
+    assert again["is_recurrent"] and again["injury_parent_id"] == first["injury_id"]
+
+
+def test_a_player_without_injuries_is_not_the_same_as_no_player(client):
+    healthy = client.get("/players/3/injuries")
+    assert (healthy.status_code, healthy.json()) == (200, [])
+    assert client.get("/players/999/injuries").status_code == 404
+    assert client.get("/players/alex/injuries").status_code == 422
+
+
+# --- When something is wrong ---
 def test_it_says_when_dbt_has_not_run(client, analytics):
     analytics.execute("DROP SCHEMA analytics CASCADE")
     response = client.get("/seasons")
