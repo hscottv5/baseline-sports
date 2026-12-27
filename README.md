@@ -120,8 +120,14 @@ Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C t
 | `/seasons` | The seasons you can ask for, newest first |
 | `/seasons/2025-26/teams` | Every team's games lost that season, highest injury rate first |
 | `/seasons/2025-26/body-parts` | Every body part's injuries, how many came back, and games lost, most games first |
+| `/players?search=curry` | Players and their details, by name |
+| `/players/201939/injuries` | One player's injuries, newest first |
 
-A season of the wrong shape, such as `2025`, is a 422 error. A season with no data is a 404. If the
+Long lists, such as `/players`, come one page at a time. `limit` is the page size, 50 unless you ask
+for up to 500, and `offset` is how many rows to skip. `total` in the answer counts every match.
+
+A value of the wrong shape, such as the season `2025`, is a 422 error. A season or player that does
+not exist is a 404. A list with no matches is empty, which is not an error. If the
 database is down or `dbt build` has not been run, it is a 503 with a message that says which.
 
 ## The data
