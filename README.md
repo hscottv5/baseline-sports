@@ -30,6 +30,7 @@ before it.
 
 ```bash
 baseline load
+baseline load --phase play-in
 baseline games
 baseline ids
 baseline players
@@ -39,7 +40,8 @@ baseline check
 1. **`baseline load`** downloads the last official injury report of each regular season day, reads
    its table and saves the rows. It skips days it already has and tries failed days again, so only
    the first run is long. For a quick first try, add
-   `--season 2025-26 --from 2026-03-16 --to 2026-03-20`.
+   `--season 2025-26 --from 2026-03-16 --to 2026-03-20`. With `--phase play-in` it loads the few days
+   between the regular season and the playoffs.
 2. **`baseline games`** replaces the schedule, which picks up new results, NBA Cup games and
    postponements.
 3. **`baseline ids`** matches each name to the NBA's player ID and links the rows that belong to one
@@ -292,8 +294,10 @@ GROUP BY 1, 2, 3
 ORDER BY games_missed DESC;
 ```
 
-- **The All-Star game is left out.** Play-in games are in `game`, but their injury
-  reports are not loaded yet.
+- **The All-Star game is left out.** Playoff games are in `game`, but their injury reports are only
+  there if you load them with `--phase playoffs`.
+- **Play-in games are not in the season totals**, which count the regular season only. They do count
+  in the games one injury cost, in `fct_injuries`.
 - **Injuries are as printed**, so `Low Back`, `Lower Back` and `Back` are separate values. Use
   `body_part` in `injury` to count them together.
 - **Count players by `player_id`.** Some names are spelled two ways, such as AJ Green and A.J. Green.

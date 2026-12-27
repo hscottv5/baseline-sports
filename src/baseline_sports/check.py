@@ -55,10 +55,11 @@ CHECKS = [
      """SELECT r.game_date, r.matchup, r.player, r.season FROM injury_report r
         JOIN game g USING (game_date, matchup) WHERE g.season <> r.season ORDER BY 1, 2"""),
     # Is there a day with games but no report, between the first and last day loaded?
-    ("every regular season game day in the loaded range has a report",
+    ("every regular season and play-in game day in the loaded range has a report",
      """SELECT DISTINCT g.game_date FROM game g
         LEFT JOIN source_report s ON s.report_date = g.game_date
-        WHERE g.regular_season AND g.status <> 'Postponed' AND s.report_date IS NULL
+        WHERE (g.regular_season OR g.game_type = 'Play-In')
+          AND g.status <> 'Postponed' AND s.report_date IS NULL
           AND g.game_date BETWEEN (SELECT min(report_date) FROM source_report)
                               AND (SELECT max(report_date) FROM source_report) ORDER BY 1"""),
     # --- Do the IDs and player details hold up? ---
