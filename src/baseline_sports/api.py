@@ -76,13 +76,15 @@ Season = Annotated[str, Path(pattern=r"^\d{4}-\d{2}$", examples=["2025-26"])]
 PlayerId = Annotated[str, Path(pattern=r"^\d+$", description="The NBA's own ID, from /players.")]
 Search = Annotated[str | None, Query(min_length=1, description="Part of a name, such as curry.")]
 
-# The same season as a filter, in ?season=2025-26, where it can be left out.
+# The same two as filters, in ?season=2025-26, where they can be left out.
 SeasonFilter = Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$", examples=["2025-26"])]
+PlayerIdFilter = Annotated[str | None, Query(pattern=r"^\d+$")]
 Team = Annotated[str | None, Query(pattern=r"^[A-Z]{3}$", description="Three letters: DET.")]
 DateFrom = Annotated[date | None, Query(description="This day or later: 2025-11-05.")]
 DateTo = Annotated[date | None, Query(description="This day or earlier.")]
 # Only these values are allowed, and /docs shows them as a list to pick from.
 GameType = Literal["Regular Season", "NBA Cup", "Play-In", "Playoffs"]
+Status = Literal["Out", "Doubtful", "Questionable", "Probable", "Available"]
 
 
 # Which page of a long list to send. An endpoint with a parameter of type Paging gets these two.
@@ -160,6 +162,29 @@ class Injury(BaseModel):
     injury_parent_id: str | None
     games_lost_to_injury: int
     games_lost_to_illness: int
+
+
+class PlayerGame(BaseModel):
+    season: str
+    game_date: date
+    game_time: str | None
+    matchup: str
+    team: str
+    player_name: str
+    player_id: str | None
+    injury_id: str | None
+    season_first_date: date | None
+    game_type: str | None
+    is_regular_season: bool | None
+    status: str | None
+    reason: str | None
+    injury: str | None
+    injury_type: str | None
+    side: str | None
+    injury_details: str | None
+    is_counted_game: bool
+    is_lost_to_injury: bool
+    is_lost_to_illness: bool
 
 
 class Game(BaseModel):
@@ -312,3 +337,30 @@ def games(
         ("game_date >= %s", date_from),
         ("game_date <= %s", date_to),
     ], "game_date DESC, matchup", paging)
+
+
+# fct_player_games has every row of the reports, and marks the games lost. Two columns are only in
+# the report: the game's time, and the first day the injury was listed that season.
+PLAYER_GAMES = """analytics.fct_player_games
+    JOIN (SELECT game_date, matchup, team, player_name, game_time, season_first_date
+          FROM analytics.stg_injury_reports) AS report
+    USING (game_date, matchup, team, player_name)"""
+
+
+@app.get("/player-games")
+def player_games(
+    conn: Database, paging: Paging, season: SeasonFilter = None, team: Team = None,
+    player_id: PlayerIdFilter = None, injury_id: str | None = None, status: Status | None = None,
+    reason: str | None = None, date_from: DateFrom = None, date_to: DateTo = None,
+) -> Page[PlayerGame]:
+    """Every row of the injury reports: one player on one game's report, newest first."""
+    return read_page(conn, PLAYER_GAMES, [
+        ("season = %s", season),
+        ("team = %s", team),
+        ("player_id = %s", player_id),
+        ("injury_id = %s", injury_id),
+        ("status = %s", status),
+        ("reason = %s", reason),
+        ("game_date >= %s", date_from),
+        ("game_date <= %s", date_to),
+    ], "game_date DESC, matchup, team, player_name", paging)
