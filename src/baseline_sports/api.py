@@ -124,6 +124,7 @@ class BodyPartSeason(BaseModel):
     season: str
     body_part: str
     injuries: int
+    new_injuries: int
     recurrent_injuries: int
     games_lost_to_injury: int
     games_lost_per_injury: float
@@ -285,7 +286,7 @@ def season_teams(season: Season, conn: Database) -> list[TeamSeason]:
 
 @app.get("/seasons/{season}/body-parts")
 def season_teams_body_parts(season: Season, conn: Database) -> list[BodyPartSeason]:
-    """Body part injuries, re-aggravations and games lost in a season, most games lost first."""
+    """Body part injuries, new and recurrent, and games lost in a season, most games lost first."""
     # %s keeps the season apart from the SQL, so typed text can never run as a command.
     rows = conn.execute(
         """SELECT * FROM analytics.body_part_season_injuries
