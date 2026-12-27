@@ -15,7 +15,7 @@ Nothing here writes to the database or works out a number. dbt has already done 
 
 import os
 from datetime import date
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 
 import psycopg
 from dotenv import find_dotenv, load_dotenv
@@ -75,6 +75,14 @@ def text_is_not_valid(request, error):
 Season = Annotated[str, Path(pattern=r"^\d{4}-\d{2}$", examples=["2025-26"])]
 PlayerId = Annotated[str, Path(pattern=r"^\d+$", description="The NBA's own ID, from /players.")]
 Search = Annotated[str | None, Query(min_length=1, description="Part of a name, such as curry.")]
+
+# The same season as a filter, in ?season=2025-26, where it can be left out.
+SeasonFilter = Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$", examples=["2025-26"])]
+Team = Annotated[str | None, Query(pattern=r"^[A-Z]{3}$", description="Three letters: DET.")]
+DateFrom = Annotated[date | None, Query(description="This day or later: 2025-11-05.")]
+DateTo = Annotated[date | None, Query(description="This day or earlier.")]
+# Only these values are allowed, and /docs shows them as a list to pick from.
+GameType = Literal["Regular Season", "NBA Cup", "Play-In", "Playoffs"]
 
 
 # Which page of a long list to send. An endpoint with a parameter of type Paging gets these two.
@@ -152,6 +160,18 @@ class Injury(BaseModel):
     injury_parent_id: str | None
     games_lost_to_injury: int
     games_lost_to_illness: int
+
+
+class Game(BaseModel):
+    season: str
+    game_date: date
+    matchup: str
+    away_team: str
+    home_team: str
+    game_type: str
+    round: str | None
+    game_status: str | None
+    is_regular_season: bool
 
 
 # One page of a long list. Page[Player] is a page whose items are players.
@@ -263,3 +283,32 @@ def player_injuries(player_id: PlayerId, conn: Database) -> list[Injury]:
             "SELECT 1 FROM analytics.stg_players WHERE player_id = %s", (player_id,)).fetchone():
         raise HTTPException(404, f"There is no player with the ID {player_id}.")
     return rows
+
+
+@app.get("/injuries")
+def injuries(
+    conn: Database, paging: Paging, body_part: str | None = None,
+    is_recurrent: bool | None = None, date_from: DateFrom = None, date_to: DateTo = None,
+) -> Page[Injury]:
+    """Every injury, newest first. The dates are for the day an injury started."""
+    return read_page(conn, "analytics.fct_injuries", [
+        ("body_part = %s", body_part),
+        ("is_recurrent = %s", is_recurrent),
+        ("first_date >= %s", date_from),
+        ("first_date <= %s", date_to),
+    ], "first_date DESC, injury_id", paging)
+
+
+@app.get("/games")
+def games(
+    conn: Database, paging: Paging, season: SeasonFilter = None, team: Team = None,
+    game_type: GameType | None = None, date_from: DateFrom = None, date_to: DateTo = None,
+) -> Page[Game]:
+    """The schedule, newest first, with postponed games and games still to come."""
+    return read_page(conn, "analytics.stg_games", [
+        ("season = %s", season),
+        ("%s IN (away_team, home_team)", team),
+        ("game_type = %s", game_type),
+        ("game_date >= %s", date_from),
+        ("game_date <= %s", date_to),
+    ], "game_date DESC, matchup", paging)
