@@ -15,6 +15,8 @@ select
     players.player_name,
     players.position,
     injuries.body_part,
+    injuries.side,
+    injuries.injury_details,
     injuries.first_date,
     injuries.last_date,
     injuries.games_listed,

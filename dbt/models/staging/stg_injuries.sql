@@ -3,6 +3,8 @@ select
     injury_id,
     player_id,
     body_part,
+    {{ na_to_null('side') }} as side,
+    {{ na_to_null('injury_details') }} as injury_details,
     first_date,
     last_date,
     games_listed

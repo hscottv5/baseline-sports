@@ -67,7 +67,11 @@ models:
       - name: position
         description: From the player's latest roster. NULL if not known.
       - name: body_part
-        description: The side and the body part, such as Left Knee. Illness for an illness.
+        description: The area without a side, such as Knee. Illness for an illness.
+      - name: side
+        description: Left, Right or Bilateral. NULL if no report gives one.
+      - name: injury_details
+        description: What most of its games were listed under, such as Left ACL Surgery.
       - name: first_date
         description: The first report that lists it.
       - name: last_date
@@ -220,8 +224,8 @@ unit_tests:
           - {season: 2025-26, injury_id: c, is_regular_season: true, is_lost_to_injury: true}
       - input: ref('fct_injuries')
         rows:
-          - {injury_id: a, body_part: Left Lower Leg}
-          - {injury_id: b, body_part: Right Lower Leg}
+          - {injury_id: a, body_part: Lower Leg, side: Left}
+          - {injury_id: b, body_part: Lower Leg, side: Right}
           - {injury_id: c, body_part: Illness}
     expect:
       rows:
