@@ -26,6 +26,14 @@ def analytics(conn):
             ('2025-26', 'AAA', 10, 15, 2, 1.50, 0.20),
             ('2025-26', 'CCC', 10, 25, 0, 2.50, 0.00),
             ('2025-26', 'BBB', 10, 25, 1, 2.50, 0.10);
+        CREATE TABLE analytics.body_part_season_injuries (
+            season text, body_part text, injuries bigint, recurrent_injuries bigint,
+            games_lost_to_injury bigint, games_lost_per_injury numeric);
+        INSERT INTO analytics.body_part_season_injuries VALUES
+            ('2024-25', 'Knee', 2, 1, 5, 2.5),
+            ('2025-26', 'Back', 1, 0, 10, 10.0),
+            ('2025-26', 'Knee', 6, 2, 30, 5.0),
+            ('2025-26', 'Ankle', 4, 1, 10, 2.5);
     """)
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS analytics CASCADE")
@@ -61,15 +69,30 @@ def test_a_team_has_every_field_and_the_rates_are_numbers(client):
         "illness_games_lost_per_team_game": 0.0}]
 
 
-def test_an_unknown_season_is_not_found(client):
-    response = client.get("/seasons/1999-00/teams")
+# Back has the highest average and Knee the highest total, so this fails if the two are mixed up.
+def test_body_parts_are_sorted_by_games_lost_then_name(client):
+    response = client.get("/seasons/2025-26/body-parts")
+    assert response.status_code == 200
+    assert [row["body_part"] for row in response.json()] == ["Knee", "Ankle", "Back"]
+
+
+def test_a_body_part_has_every_field_and_the_average_is_a_number(client):
+    assert client.get("/seasons/2024-25/body-parts").json() == [{
+        "season": "2024-25", "body_part": "Knee", "injuries": 2, "recurrent_injuries": 1,
+        "games_lost_to_injury": 5, "games_lost_per_injury": 2.5}]
+
+
+@pytest.mark.parametrize("table", ["teams", "body-parts"])
+def test_an_unknown_season_is_not_found(client, table):
+    response = client.get(f"/seasons/1999-00/{table}")
     assert response.status_code == 404
     assert "1999-00" in response.json()["detail"]
 
 
+@pytest.mark.parametrize("table", ["teams", "body-parts"])
 @pytest.mark.parametrize("season", ["2025", "2025-2026", "latest", "2025-26'--"])
-def test_a_badly_formed_season_is_refused(client, season):
-    assert client.get(f"/seasons/{season}/teams").status_code == 422
+def test_a_badly_formed_season_is_refused(client, season, table):
+    assert client.get(f"/seasons/{season}/{table}").status_code == 422
 
 
 def test_it_says_when_dbt_has_not_run(client, analytics):

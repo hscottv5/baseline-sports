@@ -1,7 +1,7 @@
 """The API: read the tables dbt built and return them as JSON.
 
-Start it with `uvicorn baseline_sports.api:app --reload`, then open http://localhost:8000/docs to
-try every endpoint in the browser.
+Start it with `python -m uvicorn baseline_sports.api:app --reload`, then open
+http://localhost:8000/docs to try every endpoint in the browser.
 
 What happens on each request:
 
@@ -85,6 +85,15 @@ class TeamSeason(BaseModel):
     illness_games_lost_per_team_game: float
 
 
+class BodyPartSeason(BaseModel):
+    season: str
+    body_part: str
+    injuries: int
+    recurrent_injuries: int
+    games_lost_to_injury: int
+    games_lost_per_injury: float
+
+
 # --- The endpoints ---
 # The text under each function's name is what the /docs page shows for it.
 @app.get("/health")
@@ -112,6 +121,21 @@ def season_teams(season: Season, conn: Database) -> list[TeamSeason]:
            ORDER BY injury_games_lost_per_team_game DESC, team""",
         (season,)).fetchall()
     # Every loaded season has teams, so no rows means there is no such season.
+    if not rows:
+        raise HTTPException(404, f"There is no data for the season {season}.")
+    return rows
+
+
+@app.get("/seasons/{season}/body-parts")
+def season_teams_body_parts(season: Season, conn: Database) -> list[BodyPartSeason]:
+    """Body part injuries, re-aggravations and games lost in a season, most games lost first."""
+    # %s keeps the season apart from the SQL, so typed text can never run as a command.
+    rows = conn.execute(
+        """SELECT * FROM analytics.body_part_season_injuries
+           WHERE season = %s
+           ORDER BY games_lost_to_injury DESC, body_part""",
+        (season,)).fetchall()
+    # Every loaded season has body parts, so no rows means there is no such season.
     if not rows:
         raise HTTPException(404, f"There is no data for the season {season}.")
     return rows
