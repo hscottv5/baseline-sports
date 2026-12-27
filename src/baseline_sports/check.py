@@ -102,6 +102,25 @@ CHECKS = [
                    FROM injury_report WHERE injury_id <> 'NA' GROUP BY injury_id, player_id) r
             USING (injury_id, player_id, first_date, last_date, games_listed)
         WHERE i.body_part IS NULL OR r.listed IS NULL ORDER BY 1"""),
+    # The description is picked from the listings, so it is only NA if none of them had one. An
+    # injury table from before it had descriptions fails this until `baseline ids` runs.
+    ("every injury has a description, if a report gave one",
+     """SELECT injury_id FROM injury i WHERE injury_details = 'NA' AND EXISTS (
+            SELECT FROM injury_report r
+            WHERE r.injury_id = i.injury_id AND r.injury_details <> 'NA') ORDER BY 1"""),
+    # Find the first injury to each body part and side in a season again, and compare. An injury's
+    # season is the one of its first listing.
+    ("every recurrent injury is linked to the first one like it that season",
+     """SELECT injury_id, injury_parent_id, first_id FROM (
+            SELECT i.injury_id, i.body_part, i.injury_parent_id,
+                   first_value(i.injury_id) OVER (
+                       PARTITION BY i.player_id, i.body_part, i.side, r.season
+                       ORDER BY i.first_date) AS first_id
+            FROM injury i JOIN (SELECT DISTINCT injury_id, game_date, season FROM injury_report) r
+                ON r.injury_id = i.injury_id AND r.game_date = i.first_date) linked
+        WHERE injury_parent_id IS DISTINCT FROM CASE
+            WHEN body_part NOT IN ('Illness', 'Unspecified') THEN nullif(first_id, injury_id) END
+        ORDER BY 1"""),
 ]
 
 

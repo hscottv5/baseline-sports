@@ -106,7 +106,8 @@ def assign_ids(conn, directory):
     # to find it again, and the text that injuries.py needs.
     listings, unknown = defaultdict(list), set()
     for season, day, matchup, team, player, *text in conn.execute(
-            """SELECT season, game_date, matchup, team, player, reason, injury, type, side
+            """SELECT season, game_date, matchup, team, player, reason, injury, type, side,
+                      injury_details
                FROM injury_report"""):
         # Look the name up. A name with no match is reported at the end.
         player_id = directory.find(player, season)
@@ -132,7 +133,7 @@ def assign_ids(conn, directory):
         cur.executemany("""INSERT INTO player (player_id, player) VALUES (%s, %s)
                            ON CONFLICT (player_id) DO UPDATE SET player = EXCLUDED.player""",
                         [(player_id, directory.names[player_id]) for player_id in listings])
-        cur.executemany("INSERT INTO injury VALUES (%s, %s, %s, %s, %s, %s)",
+        cur.executemany("INSERT INTO injury VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         [injury.values() for injury in injuries])
         # About 70,000 rows need IDs. Copying them to a temporary table and updating once is much
         # faster than one UPDATE per row.

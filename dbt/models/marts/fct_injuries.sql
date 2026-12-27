@@ -15,9 +15,13 @@ select
     players.player_name,
     players.position,
     injuries.body_part,
+    injuries.side,
+    injuries.injury_details,
     injuries.first_date,
     injuries.last_date,
     injuries.games_listed,
+    injuries.is_recurrent,
+    injuries.injury_parent_id,
     games_lost.games_lost_to_injury,
     games_lost.games_lost_to_illness
 from {{ ref('stg_injuries') }} as injuries
