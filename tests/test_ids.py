@@ -79,7 +79,7 @@ def test_one_injury_keeps_its_id_when_the_wording_changes():
     injuries, found = ids(row(0), row(1, "ACL"), row(2, side="NA"))
     assert found == ["7-20251101"] * 3
     assert injuries == [
-        ("7-20251101", "7", "Knee", "Left", "Left Knee Sprain", DAYS[0], DAYS[2], 3)]
+        ("7-20251101", "7", "Knee", "Left", "Left Knee Sprain", DAYS[0], DAYS[2], 3, False, None)]
 
 
 # Each case is the listings of one injury, in order, as (injury, type, side).
@@ -118,6 +118,35 @@ def test_the_gap_limit():
     first, last = 0, MAX_GAP + 1  # unlisted for exactly MAX_GAP team games
     assert len(set(ids(row(first), row(last))[1])) == 1
     assert len(set(ids(row(first), row(last + 1))[1])) == 2
+
+
+# Listings 10 games apart are separate injuries.
+def recurrences(*rows):
+    return [injury[-2:] for injury in ids(*rows)[0]]
+
+
+def test_the_same_injury_again_points_to_the_first_one_that_season():
+    first = "7-20251101"
+    assert recurrences(row(0), row(10, "ACL", type_="Tear"), row(20)) == [
+        (False, None), (True, first), (True, first)]
+
+
+def test_another_side_or_body_part_is_a_new_injury():
+    assert recurrences(row(0), row(10, side="Right"), row(20, "Ankle")) == [(False, None)] * 3
+
+
+def test_illness_and_unnamed_injuries_never_recur():
+    assert recurrences(
+        row(0, "Flu", "Illness", "NA"), row(10, "Flu", "Illness", "NA"),
+        row(20, "NA", side="NA"), row(30, "NA", side="NA")) == [(False, None)] * 4
+
+
+def test_a_new_season_starts_without_parents():
+    days = [date(2025, 1, 10), date(2025, 3, 10), date(2025, 11, 10), date(2026, 1, 10)]
+    games = sorted({*days, *(day + timedelta(days=n) for day in days[:3] for n in range(1, 9))})
+    rows = [(day, "BOS", "Injury", "Knee", "Sprain", "Left", "Left Knee Sprain") for day in days]
+    injuries, _ = assign("7", rows, {"BOS": games})
+    assert [injury.parent_id for injury in injuries] == [None, "7-20250110", None, "7-20251110"]
 
 
 def test_an_illness_in_the_middle_does_not_split_an_injury():
@@ -197,6 +226,8 @@ def test_an_unknown_player_is_named_and_fails_the_check(loaded, monkeypatch):
      "status, reason, injury, type, player_id FROM injury_report LIMIT 1", "two teams"),
     ("UPDATE injury SET games_listed = 9", "agrees with the rows"),
     ("UPDATE injury SET injury_details = 'NA'", "has a description"),
+    ("UPDATE injury SET recurrent = true, injury_parent_id = '1-20251101' WHERE player_id = '2'",
+     "first one like it"),
     ("DELETE FROM source_report WHERE report_date = '2025-11-03'", "has a report"),
 ])
 def test_each_check_catches_its_problem(loaded, monkeypatch, damage, check):
@@ -223,5 +254,7 @@ def test_an_older_injury_table_is_split_into_body_part_and_side(conn):
     for _ in range(2):  # running it again changes nothing
         migrate(conn)
         assert conn.execute("SELECT * FROM injury ORDER BY first_date").fetchall() == [
-            ("7-20251101", "7", "Lower Leg", "Right", "NA", START, date(2025, 11, 3), 2),
-            ("7-20251105", "7", "Illness", "NA", "NA", date(2025, 11, 5), date(2025, 11, 5), 1)]
+            ("7-20251101", "7", "Lower Leg", "Right", "NA", START, date(2025, 11, 3), 2,
+             False, None),
+            ("7-20251105", "7", "Illness", "NA", "NA", date(2025, 11, 5), date(2025, 11, 5), 1,
+             False, None)]

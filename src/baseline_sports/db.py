@@ -133,7 +133,7 @@ def assign_ids(conn, directory):
         cur.executemany("""INSERT INTO player (player_id, player) VALUES (%s, %s)
                            ON CONFLICT (player_id) DO UPDATE SET player = EXCLUDED.player""",
                         [(player_id, directory.names[player_id]) for player_id in listings])
-        cur.executemany("INSERT INTO injury VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        cur.executemany("INSERT INTO injury VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         [injury.values() for injury in injuries])
         # About 70,000 rows need IDs. Copying them to a temporary table and updating once is much
         # faster than one UPDATE per row.

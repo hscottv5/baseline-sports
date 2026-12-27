@@ -78,6 +78,18 @@ models:
         description: The last report that lists it.
       - name: games_listed
         description: Games it was on the report for, whatever the player's status.
+      - name: is_recurrent
+        description: >-
+          True if the player had already hurt the same body part and side that season. Always false
+          for illness and for injuries whose body part is not known.
+        data_tests: [not_null]
+      - name: injury_parent_id
+        description: The first of those injuries that season. NULL unless is_recurrent.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fct_injuries')
+                field: injury_id
       - name: games_lost_to_injury
         description: Games the player was Out for, in any part of the season.
         data_tests: [not_null]
