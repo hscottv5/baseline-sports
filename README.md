@@ -331,7 +331,8 @@ any database whose name does not end in `_test`. Add `--cov` to see how much of 
 check` to pass. A second run has wording nobody has seen before, and expects it to fail.
 
 `test_api.py` calls every endpoint against a few made-up rows, including wrong seasons and a database
-that is down.
+that is down. `api_contract.py` asks every endpoint, with every filter, for the real tables dbt
+built. Run it after `dbt build` with `pytest tests/api_contract.py`.
 
 `baseline check` asks whether the load worked. `dbt build` asks whether the tables made from it are
 right, in three ways:
@@ -344,8 +345,8 @@ GitHub Actions runs ruff and every test on each pull request and each push to `m
 Postgres, on Python 3.11 and 3.14. It fails if the tests reach less than 90% of the code. Nothing is
 downloaded from the NBA.
 
-A separate job loads the same made-up reports into an empty database, then runs `baseline check` and
-`dbt build`. dbt gets its own database because the tests above drop the tables its views read.
+A separate job loads the same made-up reports into an empty database, then runs `baseline check`,
+`dbt build` and `api_contract.py`. dbt gets its own database because the tests above drop the tables its views read.
 
 This project is not affiliated with the NBA. Injury data: NBA.com injury
 reports. Schedule, roster and draft data: SportsDataverse (sportsdataverse.org), CC BY 4.0, reshaped here.

@@ -89,3 +89,5 @@ jobs:
       - run: baseline check
       - run: dbt build
         working-directory: dbt
+      - name: Ask the API for the tables dbt built
+        run: pytest tests/api_contract.py
