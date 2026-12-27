@@ -108,7 +108,7 @@ The API returns the tables dbt built as JSON. It only reads, so it cannot change
 
 ```bash
 pip install -e ".[api]"    # once
-uvicorn baseline_sports.api:app --reload
+python -m uvicorn baseline_sports.api:app --reload
 ```
 
 Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C to stop. It uses the
@@ -119,6 +119,7 @@ Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C t
 | `/health` | `ok` if the API can reach the database |
 | `/seasons` | The seasons you can ask for, newest first |
 | `/seasons/2025-26/teams` | Every team's games lost that season, highest injury rate first |
+| `/seasons/2025-26/body-parts` | Every body part's injuries, how many came back, and games lost, most games first |
 
 A season of the wrong shape, such as `2025`, is a 422 error. A season with no data is a 404. If the
 database is down or `dbt build` has not been run, it is a 503 with a message that says which.
