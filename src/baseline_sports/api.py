@@ -14,7 +14,7 @@ Nothing here writes to the database or works out a number. dbt has already done 
 """
 
 import os
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Generic, Literal, TypeVar
 
 import psycopg
@@ -199,6 +199,20 @@ class Game(BaseModel):
     is_regular_season: bool
 
 
+class ReportDay(BaseModel):
+    report_date: date
+    url: str
+    sha256: str
+    row_count: int
+    loaded_at: datetime
+
+
+class TeamNotSubmitted(BaseModel):
+    game_date: date
+    matchup: str
+    team: str
+
+
 # One page of a long list. Page[Player] is a page whose items are players.
 Item = TypeVar("Item")
 
@@ -364,3 +378,25 @@ def player_games(
         ("game_date >= %s", date_from),
         ("game_date <= %s", date_to),
     ], "game_date DESC, matchup, team, player_name", paging)
+
+
+@app.get("/report-days")
+def report_days(
+    conn: Database, paging: Paging, date_from: DateFrom = None, date_to: DateTo = None,
+) -> Page[ReportDay]:
+    """The NBA report behind each day of data, newest first: its address and when it was loaded."""
+    return read_page(conn, "analytics.stg_source_reports", [
+        ("report_date >= %s", date_from),
+        ("report_date <= %s", date_to),
+    ], "report_date DESC", paging)
+
+
+@app.get("/teams-not-submitted")
+def teams_not_submitted(
+    conn: Database, paging: Paging, date_from: DateFrom = None, date_to: DateTo = None,
+) -> Page[TeamNotSubmitted]:
+    """Teams that had not sent in their injuries when the report came out, newest first."""
+    return read_page(conn, "analytics.stg_teams_not_submitted", [
+        ("game_date >= %s", date_from),
+        ("game_date <= %s", date_to),
+    ], "game_date DESC, matchup, team", paging)
