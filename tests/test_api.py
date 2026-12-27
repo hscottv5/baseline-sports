@@ -58,6 +58,16 @@ def analytics(conn):
              '2026-01-10', '2026-01-10', 1, true, '1-20251101', 1, 0),
             ('2-20251101', '2', 'Bo Šample', NULL, 'Illness', NULL, NULL,
              '2025-11-01', '2025-11-01', 1, false, NULL, 0, 1);
+        CREATE TABLE analytics.stg_games (
+            season text, game_date date, matchup text, away_team text, home_team text,
+            game_type text, round text, game_status text, is_regular_season boolean);
+        INSERT INTO analytics.stg_games VALUES
+            ('2024-25', '2025-04-20', 'AAA@CCC', 'AAA', 'CCC', 'Playoffs', 'East 1st Round',
+             'Final', false),
+            ('2025-26', '2025-11-01', 'BBB@AAA', 'BBB', 'AAA', 'Regular Season', NULL, 'Final',
+             true),
+            ('2025-26', '2025-11-01', 'AAA@CCC', 'AAA', 'CCC', 'NBA Cup', 'Group Play', 'Final',
+             true);
     """)
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS analytics CASCADE")
@@ -184,6 +194,54 @@ def test_a_player_without_injuries_is_not_the_same_as_no_player(client):
     assert (healthy.status_code, healthy.json()) == (200, [])
     assert client.get("/players/999/injuries").status_code == 404
     assert client.get("/players/alex/injuries").status_code == 422
+
+
+# --- Injuries and games ---
+# The answers are told apart by one field of each row.
+def found(client, path, field):
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["total"] == len(response.json()["items"])
+    return [row[field] for row in response.json()["items"]]
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("", ["1-20260110", "1-20251101", "2-20251101"]),
+    ("body_part=Knee", ["1-20260110", "1-20251101"]),
+    ("is_recurrent=true", ["1-20260110"]),
+    ("date_from=2025-11-02", ["1-20260110"]),
+    # Both ends are included.
+    ("date_from=2025-11-01&date_to=2025-11-01&body_part=Illness", ["2-20251101"]),
+])
+def test_injuries_can_be_filtered(client, query, expected):
+    assert found(client, f"/injuries?{query}", "injury_id") == expected
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("", ["AAA@CCC", "BBB@AAA", "AAA@CCC"]),
+    ("season=2024-25", ["AAA@CCC"]),
+    ("team=BBB", ["BBB@AAA"]),  # away
+    ("season=2025-26&team=AAA", ["AAA@CCC", "BBB@AAA"]),  # away, then home
+    ("game_type=NBA Cup", ["AAA@CCC"]),
+    ("date_to=2025-04-20", ["AAA@CCC"]),
+    ("team=ZZZ", []),
+])
+def test_games_can_be_filtered(client, query, expected):
+    assert found(client, f"/games?{query}", "matchup") == expected
+
+
+def test_a_game_has_every_field(client):
+    assert client.get("/games?game_type=Playoffs").json()["items"] == [{
+        "season": "2024-25", "game_date": "2025-04-20", "matchup": "AAA@CCC", "away_team": "AAA",
+        "home_team": "CCC", "game_type": "Playoffs", "round": "East 1st Round",
+        "game_status": "Final", "is_regular_season": False}]
+
+
+@pytest.mark.parametrize("path", [
+    "/injuries?date_from=yesterday", "/injuries?date_to=2025-02-30", "/injuries?is_recurrent=x",
+    "/games?season=2025", "/games?team=det", "/games?game_type=Friendly"])
+def test_a_badly_formed_filter_is_refused(client, path):
+    assert client.get(path).status_code == 422
 
 
 # --- When something is wrong ---

@@ -122,6 +122,8 @@ Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C t
 | `/seasons/2025-26/body-parts` | Every body part's injuries, how many came back, and games lost, most games first |
 | `/players?search=curry` | Players and their details, by name |
 | `/players/201939/injuries` | One player's injuries, newest first |
+| `/injuries?is_recurrent=true` | Injuries, newest first. Filters: `body_part`, `is_recurrent`, `date_from`, `date_to` |
+| `/games?team=DET` | The schedule, newest first. Filters: `season`, `team`, `game_type`, `date_from`, `date_to` |
 
 Long lists, such as `/players`, come one page at a time. `limit` is the page size, 50 unless you ask
 for up to 500, and `offset` is how many rows to skip. `total` in the answer counts every match.
