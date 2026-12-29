@@ -3,7 +3,7 @@
 Used by `baseline load` to choose days, and by transform.py and injuries.py to name a day's season.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 # season: (regular season start, regular season end, play-in start, playoffs start, Finals end)
 SEASONS = {
@@ -17,20 +17,22 @@ SEASONS = {
                 date(2025, 6, 22)),
     "2025-26": (date(2025, 10, 21), date(2026, 4, 12), date(2026, 4, 14), date(2026, 4, 18),
                 date(2026, 6, 13)),
-    # The 2027 Finals dates are not published yet, so only the regular season can be loaded.
+    # The 2027 Finals dates are not published yet, so its playoffs cannot be loaded.
     "2026-27": (date(2026, 10, 20), date(2027, 4, 11), date(2027, 4, 13), date(2027, 4, 17), None),
 }
-# The two parts of a season that `baseline load --phase` can load.
-PHASES = ("regular", "playoffs")
+# The parts of a season that `baseline load --phase` can load.
+PHASES = ("regular", "play-in", "playoffs")
 
 
-# Look up the first and last day of the regular season or the playoffs.
+# Look up the first and last day of one part of a season.
 def phase_dates(season, phase):
-    """Return (first day, last day). Play-in games belong to neither phase until that is decided."""
-    # Unpack the season's dates. The play-in start is not used yet.
-    regular_start, regular_end, _, playoffs_start, finals_end = SEASONS[season]
+    """Return (first day, last day)."""
+    regular_start, regular_end, play_in_start, playoffs_start, finals_end = SEASONS[season]
     if phase == "regular":
         return regular_start, regular_end
+    # The play-in games are over by the day before the playoffs.
+    if phase == "play-in":
+        return play_in_start, playoffs_start - timedelta(days=1)
     # The playoffs, if their dates are known.
     if finals_end is None:
         raise ValueError(f"the {season} Finals dates are not known yet, add them to seasons.py")

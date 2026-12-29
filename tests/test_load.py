@@ -7,7 +7,7 @@ from make_report import make_report
 from baseline_sports.cli import days_to_load, load
 from baseline_sports.db import load_day, loaded_days, migrate
 from baseline_sports.fetch import report_names
-from baseline_sports.seasons import SEASONS, phase_dates
+from baseline_sports.seasons import PHASES, SEASONS, phase_dates
 from baseline_sports.transform import Row
 
 DAY = date(2026, 12, 20)
@@ -74,6 +74,10 @@ def test_season_dates_are_in_order():
         known = [d for d in dates if d]
         assert known == sorted(set(known))
         assert season[:4] == str(known[0].year)
+    # The parts follow each other, with no day in two of them.
+    regular, play_in, playoffs = (phase_dates("2025-26", phase) for phase in PHASES)
+    assert play_in == (date(2026, 4, 14), date(2026, 4, 17))
+    assert regular[1] < play_in[0] and play_in[1] < playoffs[0]
     with pytest.raises(ValueError, match="2026-27"):
         phase_dates("2026-27", "playoffs")
 
