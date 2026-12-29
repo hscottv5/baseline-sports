@@ -28,13 +28,13 @@ def analytics(conn):
             ('2025-26', 'CCC', 10, 25, 0, 2.50, 0.00),
             ('2025-26', 'BBB', 10, 25, 1, 2.50, 0.10);
         CREATE TABLE analytics.body_part_season_injuries (
-            season text, body_part text, injuries bigint, recurrent_injuries bigint,
-            games_lost_to_injury bigint, games_lost_per_injury numeric);
+            season text, body_part text, injuries bigint, new_injuries bigint,
+            recurrent_injuries bigint, games_lost_to_injury bigint, games_lost_per_injury numeric);
         INSERT INTO analytics.body_part_season_injuries VALUES
-            ('2024-25', 'Knee', 2, 1, 5, 2.5),
-            ('2025-26', 'Back', 1, 0, 10, 10.0),
-            ('2025-26', 'Knee', 6, 2, 30, 5.0),
-            ('2025-26', 'Ankle', 4, 1, 10, 2.5);
+            ('2024-25', 'Knee', 3, 2, 1, 6, 2.0),
+            ('2025-26', 'Back', 1, 1, 0, 10, 10.0),
+            ('2025-26', 'Knee', 6, 4, 2, 30, 5.0),
+            ('2025-26', 'Ankle', 4, 3, 1, 10, 2.5);
         CREATE TABLE analytics.stg_players (
             player_id text, player_name text, date_of_birth date, height_inches integer,
             weight_pounds integer, position text, college text, drafted_team text,
@@ -142,8 +142,8 @@ def test_body_parts_are_sorted_by_games_lost_then_name(client):
 
 def test_a_body_part_has_every_field_and_the_average_is_a_number(client):
     assert client.get("/seasons/2024-25/body-parts").json() == [{
-        "season": "2024-25", "body_part": "Knee", "injuries": 2, "recurrent_injuries": 1,
-        "games_lost_to_injury": 5, "games_lost_per_injury": 2.5}]
+        "season": "2024-25", "body_part": "Knee", "injuries": 3, "new_injuries": 2,
+        "recurrent_injuries": 1, "games_lost_to_injury": 6, "games_lost_per_injury": 2.0}]
 
 
 @pytest.mark.parametrize("table", ["teams", "body-parts"])

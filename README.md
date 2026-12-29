@@ -84,7 +84,8 @@ Illness is counted separately. Rest, trades and G League are neither.
 The two season tables count the regular season only, which includes every NBA Cup game except the
 championship. Two players out of the same game are two games lost. `body_part_season_injuries` puts
 left and right together, and counts only the injuries that cost at least one game. Its
-`recurrent_injuries` column is how many of those were the same injury again that season.
+`recurrent_injuries` column is how many of those were the same injury again that season, and
+`new_injuries` is the rest.
 
 This lists the teams that lost the most in one season:
 
@@ -119,7 +120,7 @@ Open http://localhost:8000/docs to see every endpoint and try it. Press Ctrl+C t
 | `/health` | `ok` if the API can reach the database |
 | `/seasons` | The seasons you can ask for, newest first |
 | `/seasons/2025-26/teams` | Every team's games lost that season, highest injury rate first |
-| `/seasons/2025-26/body-parts` | Every body part's injuries, how many came back, and games lost, most games first |
+| `/seasons/2025-26/body-parts` | Every body part's injuries, how many were new or came back, and games lost, most games first |
 | `/players?search=curry` | Players and their details, by name |
 | `/players/201939/injuries` | One player's injuries, newest first |
 | `/injuries?is_recurrent=true` | Injuries, newest first. Filters: `body_part`, `is_recurrent`, `date_from`, `date_to` |

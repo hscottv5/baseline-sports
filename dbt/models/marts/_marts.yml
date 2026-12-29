@@ -137,6 +137,11 @@ models:
         data_tests: [not_null]
       - name: injuries
         description: Injuries that cost at least one game that season, re-aggravations included.
+      - name: new_injuries
+        description: >
+          How many of those injuries were not re-aggravations. An injury that runs on from last
+          season keeps the label it got then.
+        data_tests: [not_null]
       - name: recurrent_injuries
         description: How many of those injuries were re-aggravations. See is_recurrent in fct_injuries.
         data_tests: [not_null]
@@ -244,7 +249,7 @@ unit_tests:
           - {injury_id: c, body_part: Illness, is_recurrent: false}
     expect:
       rows:
-        - {season: 2025-26, body_part: Lower Leg, injuries: 2, recurrent_injuries: 1,
+        - {season: 2025-26, body_part: Lower Leg, injuries: 2, new_injuries: 1, recurrent_injuries: 1,
            games_lost_to_injury: 3, games_lost_per_injury: "1.5"}
-        - {season: 2025-26, body_part: Other, injuries: 1, recurrent_injuries: 0,
+        - {season: 2025-26, body_part: Other, injuries: 1, new_injuries: 1, recurrent_injuries: 0,
            games_lost_to_injury: 1, games_lost_per_injury: "1.0"}
