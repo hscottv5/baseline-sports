@@ -1,5 +1,5 @@
 -- Counts the games lost in each season straight from the loaded tables, without the models in
--- between, and returns a season if either season table has a different total.
+-- between, and returns a season if any season table has a different total.
 with loaded as (
     select
         report.season,
@@ -27,6 +27,12 @@ by_body_part as (
     select season, sum(games_lost_to_injury) as injury
     from {{ ref('body_part_season_injuries') }}
     group by season
+),
+
+by_month as (
+    select season, sum(games_lost_to_injury) as injury
+    from {{ ref('league_month_injuries') }}
+    group by season
 )
 
 select
@@ -34,11 +40,17 @@ select
     loaded.injury as loaded_injury,
     by_team.injury as team_injury,
     by_body_part.injury as body_part_injury,
+    by_month.injury as month_injury,
+    league.games_lost_to_injury as league_injury,
     loaded.illness as loaded_illness,
     by_team.illness as team_illness
 from loaded
 full join by_team using (season)
 full join by_body_part using (season)
+full join by_month using (season)
+full join {{ ref('league_season_injuries') }} as league using (season)
 where coalesce(loaded.injury, 0) <> coalesce(by_team.injury, 0)
     or coalesce(loaded.injury, 0) <> coalesce(by_body_part.injury, 0)
+    or coalesce(loaded.injury, 0) <> coalesce(by_month.injury, 0)
+    or coalesce(loaded.injury, 0) <> coalesce(league.games_lost_to_injury, 0)
     or coalesce(loaded.illness, 0) <> coalesce(by_team.illness, 0)

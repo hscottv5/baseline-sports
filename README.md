@@ -69,7 +69,7 @@ pip install -e ".[dbt]"    # once
 cd dbt && dbt build
 ```
 
-![Map of models: six staging views feed int_team_games, fct_player_games and fct_injuries, which feed the two season tables](docs/models.png)
+![Map of models: six staging views feed int_team_games, fct_player_games and fct_injuries, which feed the five summary tables](docs/models.png)
 
 | Table | One row is |
 |---|---|
@@ -77,13 +77,16 @@ cd dbt && dbt build
 | `int_team_games` | One team in one game that counts: not postponed, and the team filed its report |
 | `fct_player_games` | One player on one game's report, marked if the game was lost to injury or illness |
 | `fct_injuries` | One injury, with the player, the dates and the games lost |
-| `team_season_injuries` | One team in one season, with its games lost, in total and per team game |
+| `team_season_injuries` | One team in one season, with its injuries and games lost, in total and per team game |
 | `body_part_season_injuries` | One body part in one season, with the injuries and the games lost to them |
+| `league_season_injuries` | One season, with new injuries and re-aggravations and the games lost to each |
+| `league_month_injuries` | One month of one season, with the games lost per team game |
+| `recurrence_gaps` | One number of weeks in one season, with the injuries that came back after that long |
 
 A game is lost to injury if the player is `Out` and the reason is `Injury` or `Concussion Protocol`.
 Illness is counted separately. Rest, trades and G League are neither.
 
-The two season tables count the regular season only, which includes every NBA Cup game except the
+The five summary tables count the regular season only, which includes every NBA Cup game except the
 championship. Two players out of the same game are two games lost. `body_part_season_injuries` puts
 left and right together, and counts only the injuries that cost at least one game. Its
 `recurrent_injuries` column is how many of those were the same injury again that season, and
