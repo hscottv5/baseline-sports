@@ -21,7 +21,8 @@ select
         as body_part,
     -- Injuries that cost at least one game. One that runs into a new season counts in both.
     count(distinct injury_id) as injuries,
-    -- Those injuries again, in two groups. A re-aggravation is not a new injury: it is the same body part and side, earlier that season.
+    -- Those injuries again, in two groups. A re-aggravation is not a new injury: it is the
+    -- same body part and side as one from earlier that season.
     count(distinct injury_id) filter (where not is_recurrent) as new_injuries,
     count(distinct injury_id) filter (where is_recurrent) as recurrent_injuries,
     count(*) as games_lost_to_injury,

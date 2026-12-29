@@ -113,6 +113,14 @@ models:
       - name: team_games
         description: Games played whose report was loaded and that the team filed for.
         data_tests: [not_null]
+      - name: new_injuries
+        description: >
+          Injuries that cost this team at least one game, without the re-aggravations. A player traded
+          while hurt can count for both teams, so the teams can add up to more than the league.
+        data_tests: [not_null]
+      - name: recurrent_injuries
+        description: Re-aggravations that cost this team at least one game.
+        data_tests: [not_null]
       - name: games_lost_to_injury
         description: Player games lost. Status Out, with reason Injury or Concussion Protocol.
       - name: games_lost_to_illness
@@ -149,6 +157,77 @@ models:
         description: Player games lost to those injuries.
       - name: games_lost_per_injury
         description: The average for one injury.
+
+  - name: league_season_injuries
+    description: One row is one regular season, for the whole league.
+    columns:
+      - name: season
+        description: Such as 2025-26.
+        data_tests: [not_null, unique]
+      - name: team_games
+        description: Each game counts twice, once for each team, if its report was loaded and filed.
+        data_tests: [not_null]
+      - name: injuries
+        description: Injuries that cost at least one game that season.
+      - name: new_injuries
+        description: How many of those were not re-aggravations.
+      - name: recurrent_injuries
+        description: How many were. See is_recurrent in fct_injuries.
+      - name: recurrent_injury_percent
+        description: Re-aggravations out of every 100 injuries. Low until late in a season.
+      - name: games_lost_to_injury
+        description: Player games lost, to both kinds together.
+      - name: games_lost_to_new_injuries
+        description: Player games lost to new injuries.
+      - name: games_lost_to_recurrent_injuries
+        description: Player games lost to re-aggravations.
+      - name: injury_games_lost_per_team_game
+        description: Players missing through injury in an average game.
+      - name: games_lost_per_new_injury
+        description: The average for one new injury.
+      - name: games_lost_per_recurrent_injury
+        description: The average for one re-aggravation. NULL if there were none.
+
+  - name: league_month_injuries
+    description: One row is one month of one regular season, for the whole league.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [season, month]
+    columns:
+      - name: season
+        description: Such as 2025-26.
+        data_tests: [not_null]
+      - name: month
+        description: The first day of the month.
+        data_tests: [not_null]
+      - name: team_games
+        description: Each game that month counts twice, once for each team.
+      - name: games_lost_to_injury
+        description: Player games lost that month.
+      - name: injury_games_lost_per_team_game
+        description: Players missing through injury in an average game that month.
+
+  - name: recurrence_gaps
+    description: >
+      One row is one number of weeks in one regular season, with the injuries that came back that many
+      weeks after they were last listed. Weeks with none have no row.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [season, weeks_later]
+    columns:
+      - name: season
+        description: Such as 2025-26.
+        data_tests: [not_null]
+      - name: weeks_later
+        description: >
+          Days 1 to 7 are week 1. The first weeks are nearly empty by definition, because a return
+          within five team games is still the same injury.
+        data_tests: [not_null]
+      - name: recurrent_injuries
+        description: Re-aggravations that cost a game that season and came back after that long.
+        data_tests: [not_null]
 
 unit_tests:
   - name: only_an_injured_player_who_is_out_loses_the_game
@@ -212,22 +291,30 @@ unit_tests:
           - {season: 2025-26, team: SAS, game_type: NBA Cup, is_regular_season: false}
       - input: ref('fct_player_games')
         rows:
-          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
-             is_lost_to_illness: false}
-          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
-             is_lost_to_illness: false}
-          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: true,
-             is_lost_to_illness: false}
-          - {season: 2025-26, team: NYK, is_regular_season: true, is_lost_to_injury: false,
-             is_lost_to_illness: true}
-          - {season: 2025-26, team: NYK, is_regular_season: false, is_lost_to_injury: true,
-             is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, injury_id: a, is_regular_season: true,
+             is_lost_to_injury: true, is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, injury_id: a, is_regular_season: true,
+             is_lost_to_injury: true, is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, injury_id: b, is_regular_season: true,
+             is_lost_to_injury: true, is_lost_to_illness: false}
+          - {season: 2025-26, team: NYK, injury_id: ill, is_regular_season: true,
+             is_lost_to_injury: false, is_lost_to_illness: true}
+          - {season: 2025-26, team: NYK, injury_id: c, is_regular_season: false,
+             is_lost_to_injury: true, is_lost_to_illness: false}
+      - input: ref('fct_injuries')
+        rows:
+          - {injury_id: a, is_recurrent: false}
+          - {injury_id: b, is_recurrent: true}
+          - {injury_id: c, is_recurrent: false}
+          - {injury_id: ill, is_recurrent: false}
     expect:
       rows:
-        - {season: 2025-26, team: NYK, team_games: 2, games_lost_to_injury: 3,
+        - {season: 2025-26, team: NYK, team_games: 2, new_injuries: 1, recurrent_injuries: 1,
+           games_lost_to_injury: 3,
            games_lost_to_illness: 1, injury_games_lost_per_team_game: "1.50",
            illness_games_lost_per_team_game: "0.50"}
-        - {season: 2025-26, team: SAS, team_games: 1, games_lost_to_injury: 0,
+        - {season: 2025-26, team: SAS, team_games: 1, new_injuries: 0,
+           recurrent_injuries: 0, games_lost_to_injury: 0,
            games_lost_to_illness: 0, injury_games_lost_per_team_game: "0.00",
            illness_games_lost_per_team_game: "0.00"}
 
@@ -253,3 +340,63 @@ unit_tests:
            games_lost_to_injury: 3, games_lost_per_injury: "1.5"}
         - {season: 2025-26, body_part: Other, injuries: 1, new_injuries: 1, recurrent_injuries: 0,
            games_lost_to_injury: 1, games_lost_per_injury: "1.0"}
+
+  - name: new_and_recurrent_injuries_are_counted_apart
+    description: A traded player's injury counts once. The season with no injuries has zeros.
+    model: league_season_injuries
+    given:
+      - input: ref('int_team_games')
+        rows:
+          - {season: 2024-25, team: DET, is_regular_season: true}
+          - {season: 2025-26, team: DET, is_regular_season: true}
+          - {season: 2025-26, team: WAS, is_regular_season: true}
+          - {season: 2025-26, team: DET, is_regular_season: false}
+      - input: ref('fct_player_games')
+        rows:
+          - {season: 2025-26, team: DET, injury_id: a, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, team: WAS, injury_id: a, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, team: WAS, injury_id: b, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, team: WAS, injury_id: c, is_regular_season: true, is_lost_to_injury: false}
+          - {season: 2025-26, team: DET, injury_id: d, is_regular_season: false, is_lost_to_injury: true}
+      - input: ref('fct_injuries')
+        rows:
+          - {injury_id: a, is_recurrent: false}
+          - {injury_id: b, is_recurrent: true}
+          - {injury_id: c, is_recurrent: true}
+          - {injury_id: d, is_recurrent: false}
+    expect:
+      rows:
+        - {season: 2024-25, team_games: 1, injuries: 0, new_injuries: 0, recurrent_injuries: 0,
+           recurrent_injury_percent: null, games_lost_to_injury: 0, games_lost_to_new_injuries: 0,
+           games_lost_to_recurrent_injuries: 0, injury_games_lost_per_team_game: "0.00",
+           games_lost_per_new_injury: null, games_lost_per_recurrent_injury: null}
+        - {season: 2025-26, team_games: 2, injuries: 2, new_injuries: 1, recurrent_injuries: 1,
+           recurrent_injury_percent: "50.0", games_lost_to_injury: 3, games_lost_to_new_injuries: 2,
+           games_lost_to_recurrent_injuries: 1, injury_games_lost_per_team_game: "1.50",
+           games_lost_per_new_injury: "2.0", games_lost_per_recurrent_injury: "1.0"}
+
+  - name: weeks_are_counted_from_the_last_time_and_not_the_first
+    description: The third time comes 7 days after the second ended. The last one cost no game.
+    model: recurrence_gaps
+    given:
+      - input: ref('fct_injuries')
+        rows:
+          - {injury_id: a, injury_parent_id: null, is_recurrent: false,
+             first_date: "2025-11-01", last_date: "2025-11-10"}
+          - {injury_id: b, injury_parent_id: a, is_recurrent: true,
+             first_date: "2025-11-25", last_date: "2025-12-01"}
+          - {injury_id: c, injury_parent_id: a, is_recurrent: true,
+             first_date: "2025-12-08", last_date: "2025-12-08"}
+          - {injury_id: d, injury_parent_id: a, is_recurrent: true,
+             first_date: "2026-02-01", last_date: "2026-02-01"}
+      - input: ref('fct_player_games')
+        rows:
+          - {season: 2025-26, injury_id: a, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: b, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: b, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: c, is_regular_season: true, is_lost_to_injury: true}
+          - {season: 2025-26, injury_id: d, is_regular_season: true, is_lost_to_injury: false}
+    expect:
+      rows:
+        - {season: 2025-26, weeks_later: 1, recurrent_injuries: 1}
+        - {season: 2025-26, weeks_later: 3, recurrent_injuries: 1}
